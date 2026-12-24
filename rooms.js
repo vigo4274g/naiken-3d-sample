@@ -1,31 +1,33 @@
 // 階ごとの部屋。間取りの幅・家具・素材・使い方を PLANS の1行ずつで変える。
-// A＝ROOM04と浴室の間の壁、B＝浴室と主寝室の間の壁、L＝主寝室とリビングの間の壁（x座標・m）
+// plan＝間取りの型：row 南に3部屋・東リビング／south 南に大きいリビング／wings 両端に寝室／north 北に寝室・南は全部LDK／east 東に3部屋・西リビング／three 3LDK
+// swap＝主寝室とROOM04を入れ替える　flip＝キッチンと浴室を入れ替える
+// A・B・L は row 型の壁の位置（x座標・m）。L はほかの型ではリビングの幅（10−L）に使う
 export const PLANS = {
-  2:  { name: 'ファミリー', A: -5.0, B: -2.2, L: 2.6, living: 'corner', dining: 'long', bed: 'left', r4: 'kids', bath: 'oval',
+  2:  { name: 'ファミリー', plan: 'three', ldk: '3LDK', A: -5.0, B: -2.2, L: 2.6, living: 'corner', dining: 'round', bed: 'left', r4: 'kids', r6: 'work', bath: 'oval',
         floor: 'oak', floorBed: 'oak', wall: 0xf4efe6, accent: 0x9db4bd, sofa: 0x5f7f92, sofa2: 0xe3b75e, rug: 0xe6dfd0, cover: 0x8fa9b5, front: 0xf0ece4, island: 0xb98d5e, metal: 0x3a3a3a },
-  3:  { name: '北欧', A: -5.5, B: -2.5, L: 2.0, living: 'face', dining: 'round', bed: 'window', r4: 'work', bath: 'round',
+  3:  { name: '北欧', plan: 'south', ldk: '2LDK', A: -5.5, B: -2.5, L: 2.0, living: 'face', dining: 'round', bed: 'window', r4: 'work', bath: 'round',
         floor: 'ash', floorBed: 'ash', wall: 0xf3f1ea, accent: 0x9fb09a, sofa: 0xcfd3cb, sofa2: 0x8ca287, rug: 0xf0ebe0, cover: 0x9fb09a, front: 0xd9c3a2, island: 0xf2efe8, metal: 0x2e2e2c },
-  4:  { name: 'インダストリアル', A: -4.9, B: -2.3, L: 1.6, living: 'corner', dining: 'rect', bed: 'right', r4: 'gym', bath: 'built',
+  4:  { name: 'インダストリアル', plan: 'wings', ldk: '2LDK', A: -4.9, B: -2.3, L: 1.6, living: 'corner', dining: 'rect', bed: 'left', r4: 'gym', bath: 'built',
         floor: 'concrete', floorBed: 'woodD', wall: 0xb9b4ad, accent: 0x8c4f38, sofa: 0x7a4527, sofa2: 0x2c2a29, rug: 0x55504a, cover: 0x4b4d50, front: 0x2b2b2c, island: 0x6e6a65, metal: 0x1f1f20 },
-  5:  { name: '和モダン', A: -5.2, B: -2.4, L: 2.8, living: 'tatami', dining: 'rect', bed: 'low', r4: 'washitsu', bath: 'hinoki',
+  5:  { name: '和モダン', plan: 'north', ldk: '2LDK', A: -5.2, B: -2.4, L: 2.8, living: 'tatami', dining: 'rect', bed: 'low', r4: 'washitsu', bath: 'hinoki',
         floor: 'wood', floorBed: 'wood', wall: 0xe9dfcb, accent: 0x6b7355, sofa: 0x44506a, sofa2: 0xa5432f, rug: 0xc8b88f, cover: 0x44506a, front: 0xa87d4f, island: 0x3b332c, metal: 0x2a2420 },
-  6:  { name: '海辺', A: -6.0, B: -3.0, L: 2.2, living: 'curve', dining: 'round', bed: 'window', r4: 'twin', bath: 'round',
+  6:  { name: '海辺', plan: 'east', ldk: '2LDK', A: -6.0, B: -3.0, L: 2.2, living: 'curve', dining: 'round', bed: 'window', r4: 'twin', bath: 'round',
         floor: 'white', floorBed: 'ash', wall: 0xf7f6f2, accent: 0x3f8391, sofa: 0xf4f0e6, sofa2: 0x3f8391, rug: 0xbfdadd, cover: 0x6fb0bb, front: 0xf6f4ee, island: 0x4b98a5, metal: 0xb89a6a },
-  7:  { name: 'ライブラリー', A: -5.0, B: -2.5, L: 2.4, living: 'library', dining: 'long', bed: 'left', r4: 'study', bath: 'oval',
+  7:  { name: 'ライブラリー', plan: 'row', swap: 1, ldk: '2LDK', A: -5.0, B: -2.5, L: 2.4, living: 'library', dining: 'long', bed: 'left', r4: 'study', bath: 'oval',
         floor: 'woodD', floorBed: 'woodD', wall: 0xd8cfbd, accent: 0x2d4a3c, sofa: 0x7c3f2a, sofa2: 0x2d4a3c, rug: 0x7e3b34, cover: 0x2d4a3c, front: 0x2d4a3c, island: 0xe8e0d0, metal: 0xa9853f },
-  8:  { name: 'シアター', A: -5.8, B: -2.6, L: 1.6, living: 'theater', dining: 'bar', bed: 'right', r4: 'bar', bath: 'built',
+  8:  { name: 'シアター', plan: 'wings', swap: 1, ldk: '2LDK', A: -5.8, B: -2.6, L: 1.6, living: 'theater', dining: 'bar', bed: 'window', r4: 'bar', bath: 'built',
         floor: 'woodD', floorBed: 'carpetN', wall: 0x4b5068, accent: 0x20243a, sofa: 0x8c2f39, sofa2: 0x3c4260, rug: 0x2a2f49, cover: 0x3c4260, front: 0x23263a, island: 0x8d8fa0, metal: 0xb78b4a },
-  9:  { name: '丸いリビング', A: -5.5, B: -2.5, L: 2.0, living: 'ring', dining: 'rect', bed: 'left', r4: 'bedroom', bath: 'oval',
+  9:  { name: '丸いリビング', plan: 'row', ldk: '2LDK', A: -5.5, B: -2.5, L: 2.0, living: 'ring', dining: 'rect', bed: 'left', r4: 'bedroom', bath: 'oval',
         floor: 'marble', floorBed: 'wood', wall: 0xeee6da, accent: 0x5c3a26, sofa: 0xe6dccb, sofa2: 0xe6dccb, rug: 0xbfb09a, cover: 0xcdbfa9, front: 0x5c3a26, island: 'stoneG', metal: 0x8c5b36 },
-  10: { name: 'アトリエ', A: -4.8, B: -2.2, L: 2.2, living: 'gallery', dining: 'long', bed: 'window', r4: 'atelier', bath: 'round',
+  10: { name: 'アトリエ', plan: 'south', swap: 1, ldk: '2LDK', A: -4.8, B: -2.2, L: 2.2, living: 'gallery', dining: 'long', bed: 'window', r4: 'atelier', bath: 'round',
         floor: 'concreteL', floorBed: 'ash', wall: 0xfaf8f4, accent: 0xc4653f, sofa: 0xd9a23c, sofa2: 0xc4653f, rug: 0xf0e2cf, cover: 0xd98a63, front: 0xffffff, island: 0xc4653f, metal: 0x222222 },
-  11: { name: '音楽', A: -5.0, B: -2.3, L: 1.8, living: 'music', dining: 'round', bed: 'right', r4: 'studio', bath: 'oval',
+  11: { name: '音楽', plan: 'east', swap: 1, ldk: '2LDK', A: -5.0, B: -2.3, L: 1.8, living: 'music', dining: 'round', bed: 'left', r4: 'studio', bath: 'oval',
         floor: 'wood', floorBed: 'woodD', wall: 0xe8dccf, accent: 0x5e2233, sofa: 0x6e2a3d, sofa2: 0xd9c2a0, rug: 0xd9c2a0, cover: 0x6e2a3d, front: 0x5e2233, island: 0xd8c8b2, metal: 0xb08a48 },
-  12: { name: 'ホテルライク', A: -6.0, B: -2.8, L: 2.4, living: 'hotel', dining: 'long', bed: 'window', r4: 'guest', bath: 'built',
+  12: { name: 'ホテルライク', plan: 'three', swap: 1, ldk: '3LDK', A: -6.0, B: -2.8, L: 2.4, living: 'hotel', dining: 'round', bed: 'window', r4: 'guest', r6: 'closet', bath: 'built',
         floor: 'marbleG', floorBed: 'carpetT', wall: 0xd9d2c8, accent: 0x6d6258, sofa: 0xb5a898, sofa2: 0x57504a, rug: 0x8f867b, cover: 0x8b7d6e, front: 0x6d6258, island: 0xe5dfd6, metal: 0xc0a16b },
-  13: { name: 'モノトーン', A: -5.4, B: -2.4, L: 1.6, living: 'ushape', dining: 'rect', bed: 'low', r4: 'closet', bath: 'round',
+  13: { name: 'モノトーン', plan: 'north', swap: 1, ldk: '2LDK', A: -5.4, B: -2.4, L: 1.6, living: 'ushape', dining: 'rect', bed: 'low', r4: 'closet', bath: 'round',
         floor: 'marbleB', floorBed: 'stoneD', wall: 0xf4f4f4, accent: 0x1b1b1d, sofa: 0x1f1f22, sofa2: 0xf0f0f0, rug: 0xededed, cover: 0x1f1f22, front: 0x19191b, island: 0xf5f5f5, metal: 0x9a9a9e },
-  14: { name: '最上階', A: -5.5, B: -2.5, L: 2.0, living: 'grand', dining: 'long', bed: 'left', r4: 'terrace', bath: 'oval',
+  14: { name: '最上階', plan: 'south', flip: 1, ldk: '1LDK', A: -5.5, B: -2.5, L: 2.0, living: 'grand', dining: 'long', bed: 'left', r4: 'terrace', bath: 'oval',
         floor: 'marbleD', floorBed: 'woodD', wall: 0xeee6da, accent: 0x5c3a26, sofa: 0x2f5a47, sofa2: 0xe6dccb, rug: 0xd9cbb2, cover: 0x2f5a47, front: 0x5c3a26, island: 'stoneG', metal: 0xb08a48 },
 };
 const R4 = { kids: '子ども部屋', work: 'ワークルーム', gym: 'トレーニングルーム', washitsu: '和室', twin: 'ツイン寝室', study: '書斎', bar: 'ホームバー', bedroom: '寝室', atelier: 'アトリエ', studio: '音楽室', guest: 'ゲストルーム', closet: '衣装部屋', terrace: 'テラス・ジャグジー' };
@@ -84,10 +86,11 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
   }
 
   return function build(f) {
-    const P = PLANS[f], { A, B, L } = P, ph = f === 14, g = new THREE.Group(), r = rng(f * 131);
+    const P = PLANS[f], L = P.L, ph = f === 14, root = new THREE.Group(), r = rng(f * 131);
+    let g = root;   // いま家具を置いている先
     const wallM = mat(P.wall), acc = mat(P.accent, .7), sofaM = mat(P.sofa, .95), sofa2 = mat(P.sofa2, .95), rugM = mat(P.rug, 1), cover = mat(P.cover, .95);
     const front = mat(P.front, .5), island = mat(P.island, .35), metal = mat(P.metal, .4, .6), F1 = floorMat(P.floor), F2 = floorMat(P.floorBed);
-    const wall = (x1, z1, x2, z2, m = wallM) => { const hz = z1 === z2; box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
+    const wallSeg = (x1, z1, x2, z2, m = wallM) => { const hz = z1 === z2; box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
 
     // ── 家具 ──
     const plant = (x, z, s = 1) => { cyl(g, .26 * s, .5 * s, M.pot, x, 0, z, 16, .32 * s); cyl(g, .04 * s, .6 * s, M.walnut, x, .5 * s, z, 6); for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry((.34 + r() * .16) * s, 1), M.leaf); const a = i * 1.7 + r(); l.position.set(x + Math.cos(a) * .2 * s, (1.05 + i * .2) * s, z + Math.sin(a) * .2 * s); l.castShadow = true; g.add(l); } };
@@ -112,20 +115,79 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     const andon = (x, z) => { box(g, .3, .62, .3, M.bulb, x, .04, z, false); for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, .025, .72, .025, M.walnut, x + a * .16, 0, z + b * .16); };
     const shoji = (x, z, rot, w) => { const c = grp(g, x, z, rot); box(c, w, 2.1, .03, mat(0xfbf7ec), 0, 0, 0, false); for (let i = 0; i <= w / .45; i++) box(c, .025, 2.1, .06, M.walnut, -w / 2 + i * .45, 0, 0, false); for (let i = 0; i <= 5; i++) box(c, w, .025, .06, M.walnut, 0, i * .415, 0, false); };
 
-    // ── 床と壁 ──
-    floorRect(g, L, -7, 10, 7, F1); floorRect(g, -6, -7, L, -2, F1); floorRect(g, -10, -7, -6, -2, mats.stoneD);
-    floorRect(g, -10, -2, L, 0, F2); floorRect(g, B, 0, L, 7, F2);
-    floorRect(g, A, 0, B, 7, floorMat({ hinoki: 'stoneD', round: 'white', built: 'marbleG', oval: f === 9 ? 'stoneD' : f === 2 ? 'concreteL' : f === 11 ? 'marbleG' : f === 14 ? 'marbleD' : 'stoneD' }[P.bath]));
-    floorRect(g, -10, 0, A, 7, ph ? mats.deck : P.r4 === 'washitsu' ? floorMat('tatami') : P.r4 === 'gym' ? mat(0x2d2f31) : F2);
-    wall(-10, -2, -8.6, -2); wall(-7.6, -2, -3.2, -2); wall(-.8, -2, L, -2); wall(-6, -7, -6, -2, acc);
-    wall(-10, 0, -8.2, 0); wall(-7.2, 0, -4.6, 0); wall(-3.7, 0, L - 1.1, 0); wall(L - .2, 0, L, 0);
-    wall(A, 0, A, 7); wall(B, 0, B, 7, P.bed === 'left' ? acc : wallM); wall(L, 0, L, 7, acc);
-    wall(-10, -7, -10, -2, M.walnut); wall(-10, -7, -6, -7, M.walnut);
+    // ── 間取り ──
+    // 部屋の中身は「入口側が z=0、窓側が z=d、x=0 が内壁」の手元の座標で書き、place で建物の中に置く
+    const place = ([fx, fz], [ax, az], X, Z, fn) => {
+      const c = new THREE.Group(); c.matrixAutoUpdate = false;
+      const ox = ax - fx * X[0] - fz * Z[0], oz = az - fx * X[1] - fz * Z[1];
+      c.matrix.makeBasis(new THREE.Vector3(X[0], 0, X[1]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(Z[0], 0, Z[1])).setPosition(ox, 0, oz);
+      root.add(c); const back = g; g = c; const v = fn(); g = back;
+      const at = (x, z) => [ox + x * X[0] + z * Z[0], oz + x * X[1] + z * Z[1]];
+      const [vx, vz] = at(v.vx, v.vz), dx = Math.sin(v.yaw), dz = -Math.cos(v.yaw), [mx, mz] = at(v.mx, v.mz);
+      return { vx, vz, mx, mz, yaw: Math.atan2(dx * X[0] + dz * Z[0], -(dx * X[1] + dz * Z[1])) };
+    };
+    // 壁：ドアは [始まり, 終わり] で切って空ける
+    const wall = (x1, z1, x2, z2, doors = [], m = wallM) => {
+      const hz = z1 === z2; let a = hz ? x1 : z1; const end = hz ? x2 : z2;
+      for (const [p, q] of [...doors, [end, end]]) { if (p - a > .01) hz ? wallSeg(a, z1, p, z1, m) : wallSeg(x1, a, x1, p, m); a = q; }
+    };
+    const S = [0, 1], N = [0, -1], E = [1, 0], Wd = [-1, 0], sw = !!P.swap;
+    // 部屋の置き場所 { at: 内壁×入口側の角, X: 内壁から離れる向き, Z: 奥へ向かう向き, w, d, r:[x1,z1,x2,z2] }
+    const spot = (at, X, Z, w, d) => { const x2 = at[0] + X[0] * w + Z[0] * d, z2 = at[1] + X[1] * w + Z[1] * d; return { at, X, Z, w, d, open: true, r: [Math.min(at[0], x2), Math.min(at[1], z2), Math.max(at[0], x2), Math.max(at[1], z2)] }; };
+    let big, small, extra, bathS, kit, liv, din, plants = [], kitCam = { vx: .3, vz: -.6, yaw: -.75 };
+    const core = (doors = [[-8.6, -7.6]]) => { wall(-10, -2, -6, -2, doors); wall(-6, -7, -6, -2, [], acc); };
+    if (P.plan === 'row') {
+      const { A, B } = P;
+      small = sw ? spot([L, 0], Wd, S, L - B, 7) : spot([A, 0], Wd, S, A + 10, 7);
+      big = sw ? spot([A, 0], Wd, S, A + 10, 7) : spot([B, 0], E, S, L - B, 7);
+      bathS = spot([A, 0], E, S, B - A, 7); kit = [[-6, -7], [-6, -7], E, S]; liv = [[L, 0], E, S]; din = [(L + 10) / 2 - .4, -4.7, 0];
+      kitCam = { vx: 1.2, vz: -2.7, yaw: -1.2 };
+      core(); wall(-6, -2, L, -2, [[-3.2, -.8]]); wall(-10, 0, L, 0, [[-8.2, -7.2], [-4.6, -3.7], [L - 1.1, L - .2]]);
+      wall(A, 0, A, 7); wall(B, 0, B, 7, [], !sw && P.bed === 'left' ? acc : wallM); wall(L, 0, L, 7, [], acc);
+      plants = [[9.3, -6.3 + .7 * (f % 2), 1.2], [9.3, 6.3, 1.1]]; if (P.living !== 'library') plants.push([L + .7, 6.4, .9]);
+    } else if (P.plan === 'south') {
+      const q = f === 3 ? -5.2 : f === 10 ? -5.0 : -5.5, b1 = P.flip ? -6 : -.4, b2 = P.flip ? -2.8 : 3;
+      const west = [[q, 0], Wd, S, q + 10, 7], ne = [[3, -2], N, E, 5, 7];
+      big = spot(...(sw ? west : ne)); small = spot(...(sw ? ne : west));
+      bathS = spot([b1, -2], E, N, b2 - b1, 5); kit = [[-6, -7], [P.flip ? -2.8 : -6, -7], E, S]; liv = [[q, 0], E, S]; din = [6.7, P.flip ? 4.0 : 3.2, 0];
+      core(); wall(3, -7, 3, -2); wall(3, -2, 10, -2, [[3.15, 4.05]], sw ? wallM : acc); wall(b1, -2, b2, -2, P.flip ? [[-4, -3.1]] : [[-.2, .7]]); wall(P.flip ? b2 : b1, -7, P.flip ? b2 : b1, -2);
+      wall(-10, 0, q, 0, [[-8.2, -7.2]]); wall(q, 0, q, 7, [], acc);
+      plants = [[9.3, 6.3, 1.2], [q + .6, 6.4, .9], [9.3, -1.3, .9]];
+      kitCam = { vx: -1.5, vz: -.3, yaw: -.42 };
+    } else if (P.plan === 'wings') {
+      const a = f === 4 ? -5 : -5.6, b = f === 4 ? 5.2 : 4.6, west = [[a, 0], Wd, S, a + 10, 7], east = [[b, 0], E, S, 10 - b, 7];
+      big = spot(...(sw ? east : west)); small = spot(...(sw ? west : east));
+      bathS = spot([6.9, -2], E, N, 3.1, 5); kit = [[-6, -7], [-6, -7], E, S]; liv = [[a, 0], E, S]; din = [3.4, -4.6, 0];
+      core(); wall(6.9, -7, 6.9, -2); wall(6.9, -2, 10, -2, [[7.1, 8]]); wall(-10, 0, a, 0, [[-8.2, -7.2]]); wall(b, 0, 10, 0, [[b + .3, b + 1.2]]); wall(a, 0, a, 7, [], acc); wall(b, 0, b, 7);
+      plants = [[b - .6, 6.4, 1.1], [9.4, -.9, .9], [6.2, -6.3, 1.1]];
+    } else if (P.plan === 'north') {
+      const m = f === 5 ? 1.5 : 2.4, r1 = [[-6, -2], N, E, 5, m + 6], r2 = [[m, -2], N, E, 5, 10 - m];
+      big = spot(...(sw ? r1 : r2)); small = spot(...(sw ? r2 : r1)); bathS = spot([-7, 0], Wd, S, 3, 7);
+      kit = [[-3.1, -7], [10, 3.7], N, Wd]; liv = [[-7, 0], E, S]; din = [3.7, 3.6, PI / 2];
+      core(); wall(-6, -2, 10, -2, [[-5.85, -4.95], [m + .15, m + 1.05]]); wall(m, -7, m, -2); wall(-10, 0, -7, 0, [[-8.6, -7.7]]); wall(-7, 0, -7, 7, [], acc);
+      plants = [[1.3, 6.4, 1.1], [9.4, -1.2, 1]];
+    } else {
+      const t = P.plan === 'three', h = f === 6 || f === 2 ? 1.1 : 1.5, top = [[3, -2], N, E, 5, 7], low = [[3, h], S, E, 7 - h, 7];
+      big = spot(...(sw ? low : top)); small = spot(...(sw ? top : low)); bathS = spot([3, -2], S, E, h + 2, 7);
+      kit = [[-6, -7], [-6, -7], E, S]; liv = t ? [[-5.2, 0], E, S] : [[3, .7], Wd, S]; din = t ? [1.2, -4.7, 0] : [-7.7, 3.4, 0];
+      core(); wall(3, -7, 3, 7, [[-3.1, -2.2], [-1.2, -.3], [h + .1, h + 1]], t ? wallM : acc); wall(3, -2, 10, -2); wall(3, h, 10, h);
+      if (t) { extra = spot([-5.2, 0], Wd, S, 4.8, 7); wall(-10, 0, -5.2, 0, [[-8.2, -7.2]]); wall(-5.2, 0, -5.2, 7, [], acc); }
+      plants = t ? [[2.3, 6.4, 1.1], [-4.6, 6.4, .8]] : [[-9.3, 6.3, 1.2], [2.3, 6.5, .8], [-9.3, -1.2, .9]];
+    }
+    const r4Floor = (k) => k === 'terrace' ? mats.deck : k === 'washitsu' ? floorMat('tatami') : k === 'gym' ? mat(0x2d2f31) : F2;
+    // 床：全体に敷いてから、部屋ごとに上へ重ねる
+    floorRect(root, -6, -7, 10, 7, F1); floorRect(root, -10, -2, -6, 7, P.plan === 'row' ? F2 : F1); if (P.plan === 'row') floorRect(root, -6, -2, L, 0, F2, .014);
+    floorRect(root, ...big.r, F2, .016); floorRect(root, ...small.r, r4Floor(P.r4), .016); if (extra) floorRect(root, ...extra.r, r4Floor(P.r6), .016);
+    floorRect(root, ...bathS.r, floorMat({ hinoki: 'stoneD', round: 'white', built: 'marbleG', oval: f === 9 ? 'stoneD' : f === 2 ? 'concreteL' : f === 11 ? 'marbleG' : f === 14 ? 'marbleD' : 'stoneD' }[P.bath]), .016);
     // エレベーターホール（全階共通）
+    floorRect(root, -10, -7, -6, -2, mats.stoneD);
+    wallSeg(-10, -7, -10, -2, M.walnut); wallSeg(-10, -7, -6, -7, M.walnut);
     for (const z of [-5.9, -3.9]) { box(g, 1.7, 2.5, 1.6, M.bronzeD, -8.9, 0, z); box(g, .04, 2.1, 1.1, M.onyx, -8.03, 0, z, false); }
     for (let i = 0; i < 6; i++) box(g, 1.1, .16 * (i + 1), .28, M.slab, -6.75, 0, -6.7 + i * .28);
+    for (const p of plants) plant(...p);
 
     // ── キッチン ──
+    const camK = place(...kit, () => {
     box(g, 5.2, .9, .62, front, -3.1, 0, -6.6); box(g, 5.2, .05, .66, mats.stoneD, -3.1, .9, -6.6);
     if (f % 3 === 0) box(g, 5.2, .7, .36, front, -3.1, 1.6, -6.75); else if (f % 3 === 1) { for (const y of [1.5, 1.95]) box(g, 5.2, .05, .28, M.walnut, -3.1, y, -6.78); for (let i = 0; i < 12; i++) cyl(g, .05 + r() * .05, .12 + r() * .16, mat([0xf2eee6, P.accent, 0x9c8f7c][i % 3]), -5.4 + i * .42, 1.55, -6.78, 12); } else { box(g, 1.5, 2.3, .6, front, -5.0, 0, -6.55); box(g, .9, .12, .5, metal, -2.4, 1.75, -6.65); box(g, .3, WH - 1.87, .28, metal, -2.4, 1.87, -6.75); }
     box(g, .7, .015, .45, M.screen, -2.4, .955, -6.6, false); cyl(g, .018, .32, metal, -3.9, .95, -6.75, 8);
@@ -134,15 +196,20 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     else { box(g, il, .9, 1.1, island, ic, 0, -4.3); box(g, il + .15, .05, 1.22, P.island === 'stoneG' ? mats.stoneG : mat(P.island, .2), ic, .9, -4.3); }
     for (let i = 0; i < sn; i++) stool(ic + (i - (sn - 1) / 2) * .72, -3.4);
     for (let i = 0; i < (f % 2 ? 2 : 3); i++) pend(ic + (i - (f % 2 ? .5 : 1)) * .95, -4.3, 2.0, .12);
+      return { ...kitCam, mx: -3.1, mz: -4.3 };
+    });
 
     // ── ダイニング ──
-    const dx = (L + 10) / 2 - .4, dz = -4.7, dt = P.floor === 'marbleB' || f === 6 ? M.white : f === 9 ? M.dark : M.walnut;
+    const dx = 0, dz = 0, dt = P.floor === 'marbleB' || f === 6 ? M.white : f === 9 ? M.dark : M.walnut;
+    const dg = grp(root, din[0], din[1], din[2]); g = dg;
     if (P.dining === 'round') { cyl(g, .85, .05, dt, dx, .7, dz, 40); cyl(g, .3, .7, metal, dx, 0, dz, 20, .08); for (let i = 0; i < 5; i++) { const a = i * 1.2566; chair(dx + Math.sin(a) * 1.2, dz + Math.cos(a) * 1.2, a + PI, sofa2); } pend(dx, dz, 1.85, .26); rugO(dx, dz, 1.7); }
     else if (P.dining === 'bar') { box(g, 3.4, 1.05, .5, front, dx, 0, dz - .5); box(g, 3.6, .05, .7, M.walnut, dx, 1.05, dz - .4); for (let i = 0; i < 4; i++) stool(dx - 1.2 + i * .8, dz + .4); for (let i = 0; i < 4; i++) pend(dx - 1.2 + i * .8, dz - .4, 2.0, .09); }
     else { const n = P.dining === 'long' ? 4 : 3, w = n * .92; box(g, w, .06, 1.1, dt, dx, .7, dz); for (const s of [-1, 1]) box(g, .1, .7, .8, f === 9 ? M.bronzeD : metal, dx + s * (w / 2 - .5), 0, dz); for (let i = 0; i < n; i++) { const x = dx + (i - (n - 1) / 2) * .9, m = f === 9 ? M.linen : i % 2 && f === 2 ? sofa2 : f === 13 ? sofa2 : M.linen; chair(x, dz + .85, PI, m); if (f === 2 && i === 0) { box(g, w - .4, .42, .36, M.walnut, dx, 0, dz - .85); } if (f !== 2) chair(x, dz - .85, 0, m); } for (let i = 0; i < 3; i++) pend(dx + (i - 1) * .7, dz); }
-    box(g, 2.4, .8, .42, front, 8.4, 0, -6.55); if (f % 2 === 0) { cyl(g, .1, .34, sofa2, 7.8, .8, -6.55, 14, .05); cyl(g, .13, .2, M.white, 8.2, .8, -6.55, 14, .09); }
+    g = root;
+    if (P.plan === 'row') box(g, 2.4, .8, .42, front, 8.4, 0, -6.55); if (P.plan === 'row' && f % 2 === 0) { cyl(g, .1, .34, sofa2, 7.8, .8, -6.55, 14, .05); cyl(g, .13, .2, M.white, 8.2, .8, -6.55, 14, .09); }
 
-    // ── リビング ──
+    // ── リビング（手元の座標は、壁が x=L、奥行きが z 0〜7） ──
+    const camL = place(...[[L, 0], ...liv], () => {
     const cx = f === 9 ? 6.6 : (L + 10) / 2 + .5, cz = 3; let v1 = { vx: L + 1.3, vz: -1.2, yaw: 2.45 };
     const tv = () => { box(g, .42, .5, 3.4, M.dark, L + .33, 0, 3.4); box(g, .05, 1.05, 1.9, M.screen, L + .13, 1.05, 3.4, false); };
     const arc = (rad, a0, a1, n, m) => { for (let i = 0; i < n; i++) { const a = a0 + i * (a1 - a0) / (n - 1), s = grp(g, cx + Math.sin(a) * rad, cz + Math.cos(a) * rad, a); soft(s, 1.02, .42, .84, m, 0, 0, 0, .1); soft(s, 1.02, .5, .24, m, 0, .34, .3, .1); } };
@@ -160,36 +227,47 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
       case 'music': rugO(cx + .4, 3.6, 2.4); piano(cx + .5, 3.0, -.5); sofa(L + .65, 3.6, PI / 2, 2.8); arm(cx - 1, .8, .5, sofa2); table(L + 1.75, 3.6, .7, 1.0, .38, M.walnut); art(L + .12, 1.25, 3.6, 1.6, .9, 21, PI / 2); break;
       case 'hotel': rug(cx, 3.2, 5.2, 4.6); sofa(cx, 5.6, PI, 4.2); arm(cx - 1.1, .9, .25); arm(cx + 1.1, .9, -.25); box(g, .9, .34, .9, mats.stoneD, cx - .5, 0, 3.1); box(g, .8, .44, .8, mats.marble, cx + .5, 0, 3.4); { const c = grp(g, 9.1, 2.4, 0); soft(c, .85, .36, 2.0, sofa2, 0, .06, 0); soft(c, .85, .24, .4, sofaM, 0, .4, -.75); } cushion(cx - 1.5, .5, 5.65, sofa2, PI); cushion(cx + 1.5, .5, 5.65, sofa2, PI); lamp(cx + 2.5, 5.7); tv(); break;
       case 'ushape': rug(cx, 3.2, 4.8, 4.8); sofa(cx, 5.3, PI, 3.2, sofaM, false); sofa(cx + 1.9, 3.3, -PI / 2, 2.8, sofaM, false); sofa(cx - 1.9, 3.3, PI / 2, 2.8, sofaM, false); box(g, 1.0, .32, 1.8, M.white, cx, 0, 3.0); box(g, .16, .05, 1.2, M.fire, cx, .32, 3.0, false); cushion(cx - .8, .5, 5.35, sofa2, PI); cushion(cx + 1.95, .5, 2.6, sofa2, -PI / 2); art(L + .12, 1.0, 3.3, 2.0, 1.2, 31, PI / 2); break;
-      case 'grand': rug(cx, 3.0, 4.4, 5.0); sofa(cx - 1.7, 3.0, PI / 2, 3.8); sofa(cx + 1.7, 3.0, -PI / 2, 3.8); box(g, .8, .36, 2.6, mats.stoneD, cx, 0, 3.0); box(g, .2, .06, 2.0, M.fire, cx, .36, 3.0, false); piano(8.0, -1.9, 2.2); arm(cx, 6.0, PI); cushion(cx - 1.75, .5, 1.9, sofa2, PI / 2); art(L + .12, 1.1, 3.0, 2.2, 1.2, 51, PI / 2); break;
+      case 'grand': rug(cx, 3.0, 4.4, 5.0); sofa(cx - 1.7, 3.0, PI / 2, 3.8); sofa(cx + 1.7, 3.0, -PI / 2, 3.8); box(g, .8, .36, 2.6, mats.stoneD, cx, 0, 3.0); box(g, .2, .06, 2.0, M.fire, cx, .36, 3.0, false); piano(L + 12.6, -.1, PI / 2); arm(cx, 6.0, PI); cushion(cx - 1.75, .5, 1.9, sofa2, PI / 2); art(L + .12, 1.1, 3.0, 2.2, 1.2, 51, PI / 2); break;
     }
-    plant(9.3, -6.3 + .7 * (f % 2), 1 + r() * .4); plant(9.3, 6.3, .9 + r() * .4); if (P.living !== 'theater' && P.living !== 'library') plant(L + .7, 6.4, .9);
-    lamp(9.3, -2.8); if (P.living === 'ring' || P.living === 'curve') lamp(9.2, .6);
+    if (P.living === 'ring' || P.living === 'curve') lamp(9.2, .6);
+      return { ...v1, mx: cx, mz: cz };
+    });
+    if (P.plan === 'row') lamp(9.3, -2.8);
 
     // ── 主寝室 ──
-    const mc = (B + L) / 2; let v2;
+    const camM = place([0, 0], big.at, big.X, big.Z, () => {
+    const B = 0, L = big.w, D = big.d, mc = L / 2; let v2;
     if (P.bed === 'left') { bed(B + .16, 3.8, 0, { head: f === 9 || ph ? 'glow' : 'panel' }); rugO(B + 2.8, 4.2, 1.4); arm(L - .8, 6.0, 2.6); v2 = { vx: L - .7, vz: .8, yaw: -2.75 }; }
     else if (P.bed === 'right') { bed(L - .16, 3.8, PI, {}); rug(L - 1.7, 3.8, 2.4, 3.2); box(g, .42, .75, 1.8, front, B + .32, 0, 3.8); art(B + .12, 1.2, 3.8, 1.2, .8, f * 7, PI / 2); v2 = { vx: B + .8, vz: .8, yaw: 2.7 }; }
     else if (P.bed === 'low') { bed(B + .2, 4.0, 0, { low: true, head: f === 13 ? 'panel' : 'none' }); if (f === 5) { shoji(B + .12, 4.0, PI / 2, 3.2); andon(L - .7, 6.3); } else { soft(g, .9, .4, .9, sofa2, L - .9, 0, 5.8, .2); } v2 = { vx: L - .7, vz: .8, yaw: -2.75 }; }
-    else { bed(mc, 6.6, PI / 2, {}); rug(mc, 4.6, 3.2, 2.2); box(g, .42, .75, 1.6, front, B + .32, 0, 2.6); art(B + .12, 1.15, 2.6, 1.1, .85, f * 7, PI / 2); v2 = { vx: L - .7, vz: .7, yaw: -2.9 }; }
-    plant(P.bed === 'left' || P.bed === 'low' ? B + .5 : L - .5, 6.5, .7);
+    else { bed(mc, D - .4, PI / 2, {}); rug(mc, D - 2.4, 3.2, 2.2); box(g, .42, .75, 1.6, front, B + .32, 0, 2.6); art(B + .12, 1.15, 2.6, 1.1, .85, f * 7, PI / 2); v2 = { vx: L - .7, vz: .7, yaw: -2.9 }; }
+    plant(P.bed === 'left' || P.bed === 'low' ? B + .5 : L - .5, D - .5, .7);
+      return { ...v2, mx: mc, mz: 3.8 };
+    });
 
     // ── 浴室 ──
-    const bx = (A + B) / 2; box(g, .56, .3, 2.4, front, A + .37, .5, 2.2); box(g, .6, .05, 2.4, mats.marble, A + .37, .8, 2.2); for (const z of f % 2 ? [2.2] : [1.65, 2.75]) cyl(g, .16, .12, f === 13 ? M.dark : M.white, A + .4, .85, z, 24, .22);
-    if (f % 3 === 1) for (const z of [1.65, 2.75]) { const o = cyl(g, .36, .04, M.onyx, A + .12, 1.2, z, 32); o.rotation.z = PI / 2; o.position.y = 1.6; } else box(g, .05, .9, 1.9, M.onyx, A + .12, 1.2, 2.2, false);
+    const camB = place([0, 0], bathS.at, bathS.X, bathS.Z, () => {
+    const A = 0, B = bathS.w, D = bathS.d, bx = B / 2, vz = D < 6 ? 1.6 : 2.2, vl = D < 6 ? 2.0 : 2.4;
+    box(g, .56, .3, vl, front, A + .37, .5, vz); box(g, .6, .05, vl, mats.marble, A + .37, .8, vz); for (const z of f % 2 ? [vz] : [vz - .5, vz + .5]) cyl(g, .16, .12, f === 13 ? M.dark : M.white, A + .4, .85, z, 24, .22);
+    if (f % 3 === 1) for (const z of [vz - .55, vz + .55]) { const o = cyl(g, .36, .04, M.onyx, A + .12, 1.2, z, 32); o.rotation.z = PI / 2; o.position.y = 1.6; } else box(g, .05, .9, vl - .5, M.onyx, A + .12, 1.2, vz, false);
     const wood5 = mat(0xc99c62, .6), tile = { 3: 0xa9b8a4, 4: 0x4a4644, 5: 0xb98a55, 6: 0x5aa0ad, 8: 0x2a2f49, 10: 0xd98a63, 11: 0x7a3346, 13: 0x2a2a2d }[f];
-    if (tile) box(g, .03, WH, 6.8, mat(tile, .35), A + .095, 0, 3.5, false);                                  // 洗面側の壁
-    if ({ 2: 1, 7: 1, 12: 1, 14: 1 }[f]) box(g, .03, WH, 6.8, mats[f === 12 ? 'marbleG' : f === 2 ? 'wood' : f === 7 ? 'marbleD' : 'stoneG'], B - .095, 0, 3.5, false);   // 反対側の壁
+    if (tile) box(g, .03, WH, D - .2, mat(tile, .35), A + .095, 0, D / 2, false);                                  // 洗面側の壁
+    if ({ 2: 1, 7: 1, 12: 1, 14: 1 }[f]) box(g, .03, WH, D - .2, mats[f === 12 ? 'marbleG' : f === 2 ? 'wood' : f === 7 ? 'marbleD' : 'stoneG'], B - .095, 0, D / 2, false);   // 反対側の壁
     const turn = f === 2 || f === 11;   // 浴槽を窓と平行に置く階
-    if (P.bath === 'oval') { const t = cyl(g, .5, .58, M.white, bx + .15, 0, 5.4, 32, .58); t.scale[turn ? 'x' : 'z'] = 1.7; const w = cyl(g, .5, .02, M.water, bx + .15, .57, 5.4, 32); w.scale[turn ? 'x' : 'z'] = 1.7; w.castShadow = false; }
-    else if (P.bath === 'round') { cyl(g, .95, .6, f === 13 ? M.dark : M.white, bx, 0, 5.5, 44, 1.02); cyl(g, .9, .02, M.water, bx, .59, 5.5, 44).castShadow = false; }
-    else if (P.bath === 'hinoki') { box(g, 1.9, .66, 1.7, wood5, bx, 0, 5.7); box(g, 1.7, .02, 1.5, M.water, bx, .66, 5.7, false); for (let i = 0; i < 7; i++) box(g, .1, .05, 1.4, wood5, bx - .6 + i * .2, .012, 3.9); cyl(g, .16, .2, wood5, bx + .7, .06, 3.7, 18); }
-    else { box(g, B - A - .16, .56, 1.7, mats.marbleG || floorMat('marbleG'), bx, 0, 6.0); box(g, B - A - .7, .02, 1.2, M.water, bx, .56, 6.0, false); box(g, 1.2, .2, .4, floorMat('marbleG'), bx, 0, 4.9); }
+    if (P.bath === 'oval') { const t = cyl(g, .5, .58, M.white, bx + .15, 0, D - 1.6, 32, .58); t.scale[turn ? 'x' : 'z'] = 1.7; const w = cyl(g, .5, .02, M.water, bx + .15, .57, D - 1.6, 32); w.scale[turn ? 'x' : 'z'] = 1.7; w.castShadow = false; }
+    else if (P.bath === 'round') { cyl(g, .95, .6, f === 13 ? M.dark : M.white, bx, 0, D - 1.3, 44, 1.02); cyl(g, .9, .02, M.water, bx, .59, D - 1.3, 44).castShadow = false; }
+    else if (P.bath === 'hinoki') { box(g, 1.9, .66, 1.7, wood5, bx, 0, D - 1.3); box(g, 1.7, .02, 1.5, M.water, bx, .66, D - 1.3, false); for (let i = 0; i < 7; i++) box(g, .1, .05, 1.4, wood5, bx - .6 + i * .2, .02, D - 3.1); cyl(g, .16, .2, wood5, bx + .7, .06, D - 3.3, 18); }
+    else { box(g, B - A - .16, .56, 1.7, mats.marbleG || floorMat('marbleG'), bx, 0, D - 1.0); box(g, B - A - .7, .02, 1.2, M.water, bx, .56, D - 1.0, false); box(g, 1.2, .2, .4, floorMat('marbleG'), bx, 0, D - 2.1); }
     if (P.bath !== 'hinoki') { box(g, .9, 2.1, .03, M.glass, B - .55, 0, 1.9, false); cyl(g, .13, .02, metal, B - .5, 2.1, 1.3, 20); }
-    plant(B - .4, 4.3, .55);
+    plant(B - .4, D - 2.7, .55);
+      return { vx: bx + .25, vz: .7, yaw: PI, mx: bx, mz: D - 2.4 };
+    });
 
     // ── ROOM 04 ──
-    const rx = (A - 10) / 2, s4 = -10 + .3; let v4 = { vx: -7.7, vz: .8, yaw: 2.85 };
-    switch (P.r4) {
+    // 手元の座標は x=-10 が窓側、x=A が内壁
+    const sub = (sp, kind) => place([sp.w - 10, 0], sp.at, [-sp.X[0], -sp.X[1]], sp.Z, () => {
+    const A = sp.w - 10, rx = (A - 10) / 2; let v4 = { vx: -7.7, vz: .8, yaw: 2.85 };
+    switch (kind) {
       case 'bedroom': bed(A - .16, 4.0, PI, { head: 'glow' }); table(-9.3, 1.6, 1.1, .6, .74, M.walnut); chair(-9.3, 2.3, PI); plant(-9.3, 6.3, .9); break;
       case 'kids': for (const y of [0, 1.35]) { box(g, 1.05, .22, 2.1, M.white, A - .65, y + .12, 4.6); soft(g, .95, .16, 2.0, M.white, A - .65, y + .34, 4.6, .06); soft(g, .97, .1, 1.3, y ? sofa2 : sofaM, A - .65, y + .44, 4.9, .04); } for (const a of [-1.18, -.12]) for (const z of [3.52, 5.68]) box(g, .08, 1.95, .08, M.white, A + a, 0, z); for (let i = 0; i < 5; i++) box(g, .04, .05, .5, M.white, A - 1.2, .25 + i * .28, 3.85); rugO(-8.3, 4.2, 1.3, mat(0xe8c46a, 1)); table(-8.4, 4.2, .8, .8, .42, M.white); for (const [a, b, c] of [[-.75, 0, 0xd9604c], [.75, 0, 0x5f9f8a], [0, .8, 0x5f7f92]]) cyl(g, .16, .28, mat(c), -8.4 + a, 0, 4.2 + b, 18); for (let i = 0; i < 6; i++) box(g, .42, .42, .36, mat([0xd9604c, 0xe3b75e, 0x5f9f8a, 0x5f7f92, 0xf0ece4, 0xc98bb0][i]), -9.5 + (i % 3) * .44, .02 + (i / 3 | 0) * .44, 6.6); break;
       case 'work': table(-8.0, 5.9, 2.4, .8, .74, M.walnut); for (const x of [-8.5, -7.6]) { box(g, .74, .42, .03, M.screen, x, .92, 6.1, false); cyl(g, .02, .2, metal, x, .74, 6.1, 6); } arm(-8.0, 4.9, 0, sofa2); shelf(A - .28, 3.8, -PI / 2, 2.6, 2.2, .6); rug(-8, 4.8, 3, 2.4); arm(-9.2, 2.2, .9, sofaM); plant(-9.4, 6.4, .9); break;
@@ -204,24 +282,30 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
       case 'closet': for (const [x, s] of [[-9.6, 1], [A - .38, -1]]) { box(g, .56, .06, 4.8, M.dark, x, 2.2, 4.0); box(g, .56, .1, 4.8, M.dark, x, 0, 4.0); for (const z of [1.6, 4.0, 6.4]) box(g, .56, 2.25, .04, M.dark, x, 0, z); const o = cyl(g, .015, 4.7, metal, x, 0, 4.0, 8); o.rotation.x = PI / 2; o.position.y = 2.0; for (let i = 0; i < 30; i++) { const h = .8 + r() * .5; if (i % 15 === 14) continue; soft(g, .42, h, .07, mat([0x1f1f22, 0xf0f0f0, 0x8b8b90, 0x4a4d57, 0xc9c2b6, 0x7d2c34][r() * 6 | 0]), x, 1.95 - h, 1.75 + i * .153, .03); } } box(g, 1.0, .9, 1.9, M.white, rx, 0, 4.2); box(g, 1.04, .04, 1.94, mats.marble, rx, .9, 4.2); soft(g, .9, .4, .6, sofaM, rx, 0, 2.3, .1); for (let i = 0; i < 3; i++) pend(rx, 3.5 + i * .7, 2.1, .09); break;
       case 'terrace': cyl(g, 1.45, .55, mats.stoneD, -7.6, 0, 4.4, 36); cyl(g, 1.2, .03, M.water, -7.6, .53, 4.4, 36).castShadow = false; for (const z of [1.2, 2.2]) { soft(g, 1.9, .28, .7, M.cream, -8.7, 0, z); soft(g, .5, .22, .7, M.cream, -9.4, .26, z); } plant(-6.6, 6.35, 1.1); plant(-9.3, 6.3, 1); lamp(-6, .7); v4 = { vx: -6.9, vz: .8, yaw: 3.3 }; break;
     }
+      return { ...v4, mx: rx, mz: 4.2 };
+    });
+    const cam4 = sub(small, P.r4), cam6 = extra && sub(extra, P.r6);
 
     // ── 天井と窓枠（部屋の中から見るときだけ出す） ──
-    const ceil = new THREE.Group(); ceil.visible = false; g.add(ceil);
-    for (const [x1, z1, x2, z2] of ph ? [[-10, -7, 10, 0], [A, 0, 10, 7]] : [[-10, -7, 10, 7]]) box(ceil, x2 - x1, .1, z2 - z1, M.ceil, (x1 + x2) / 2, WH, (z1 + z2) / 2);
-    const mu = (x, z) => { if (ph && x < A - .1 && z > .1) return; box(ceil, .06, WH, .06, metal, x, 0, z, false); };
+    const ceil = new THREE.Group(); ceil.visible = false; root.add(ceil);
+    const tx = small.r[2];   // 最上階はテラスの上だけ天井を開ける
+    for (const [x1, z1, x2, z2] of ph ? [[-10, -7, 10, 0], [tx, 0, 10, 7]] : [[-10, -7, 10, 7]]) box(ceil, x2 - x1, .1, z2 - z1, M.ceil, (x1 + x2) / 2, WH, (z1 + z2) / 2);
+    const mu = (x, z) => { if (ph && x < tx - .1 && z > .1) return; box(ceil, .06, WH, .06, metal, x, 0, z, false); };
     for (let x = -10; x <= 10; x += 2.5) { mu(x, 7); mu(x, -7); } for (let z = -4.67; z < 6; z += 2.333) { mu(10, z); mu(-10, z); }
 
     // 灯りは全階7個でそろえる（数が変わると描き直しの準備で一瞬止まるため）
-    const lamps = [[cx, 1.9, cz, 1.5], [dx, 1.8, dz, 1.1], [-3.1, 1.9, -4.3, 1.0], [mc, 1.8, 3.4, 1.0], [-7.6, 1.8, 3.8, .9], [bx, 1.9, 3.4, .8], [-4.0, 1.9, -1, .6]]
+    const lamps = [[camL.mx, 1.9, camL.mz, 1.5], [din[0], 1.8, din[1], 1.1], [camK.mx, 1.9, camK.mz, 1.0], [camM.mx, 1.8, camM.mz, 1.0], [cam4.mx, 1.8, cam4.mz, .9], [camB.mx, 1.9, camB.mz, .8], cam6 ? [cam6.mx, 1.8, cam6.mz, .9] : [-4.0, 1.9, -1, .6]]
       .map(([x, y, z, k]) => { const l = new THREE.PointLight(0xffc890, 0, 13, 1.4); l.position.set(x, y, z); l.userData.k = P.floor === 'marbleB' || P.living === 'theater' ? k * 1.5 : k; g.add(l); return l; });
-    const m2 = (w, d) => `約${Math.round(w * d)}㎡`;
+    const area = (sp) => sp.w * sp.d, m2 = (a) => `約${Math.round(a)}㎡`;
+    const kA = P.plan === 'row' ? (L + 6) * 5 : P.plan === 'south' ? 28 : 40, lA = P.plan === 'row' ? (10 - L) * 14 : 260 - kA - area(big) - area(small) - area(bathS) - (extra ? area(extra) : 0);
     const rooms = [
-      { no: '01', name: { tatami: '畳リビング', theater: 'シアターリビング', library: 'ライブラリーリビング', music: 'ピアノのあるリビング', gallery: 'ギャラリーリビング' }[P.living] || 'リビング', sub: m2(10 - L, 14), mx: cx, mz: cz, ...v1 },
-      { no: '02', name: '主寝室', sub: m2(L - B, 7), mx: mc, mz: 3.8, ...v2 },
-      { no: '03', name: 'キッチン・ダイニング', sub: m2(L + 6, 5), mx: -3.1, mz: -4.3, vx: 1.2, vz: -2.7, yaw: -1.2 },
-      { no: '04', name: R4[P.r4], sub: m2(A + 10, 7), mx: rx, mz: 4.2, ...v4 },
-      { no: '05', name: P.bath === 'hinoki' ? '檜のバスルーム' : 'バスルーム', sub: m2(B - A, 7), mx: bx, mz: 4.6, vx: bx + .25, vz: .7, yaw: 3.14 },
+      { no: '01', name: { tatami: '畳リビング', theater: 'シアターリビング', library: 'ライブラリーリビング', music: 'ピアノのあるリビング', gallery: 'ギャラリーリビング' }[P.living] || 'リビング', sub: m2(lA), ...camL },
+      { no: '02', name: '主寝室', sub: m2(area(big)), ...camM },
+      { no: '03', name: 'キッチン・ダイニング', sub: m2(kA), ...camK },
+      { no: '04', name: R4[P.r4], sub: m2(area(small)), ...cam4 },
+      { no: '05', name: P.bath === 'hinoki' ? '檜のバスルーム' : 'バスルーム', sub: m2(area(bathS)), ...camB },
     ];
-    return { group: g, ceil, lamps, rooms, dispose() { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } };
+    if (cam6) rooms.push({ no: '06', name: R4[P.r6], sub: m2(area(extra)), ...cam6 });
+    return { group: root, ceil, lamps, rooms, dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } };
   };
 }

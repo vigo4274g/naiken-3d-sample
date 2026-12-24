@@ -2,7 +2,7 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612242154';
+import { PLANS, makeRooms } from './rooms.js?v=202612242204';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#gl');
@@ -333,7 +333,7 @@ function buildMarkers() {
 function setTab(tab) { state.tab = tab; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
 function label() {
   const f = state.floor;
-  $('#sub').textContent = f ? `${f}階・${PLANS[f].name}` : (state.tab === 'ent' ? '1階・エントランス' : '架空の物件・地上14階');
+  $('#sub').textContent = f ? `${f}階・${PLANS[f].name}・${PLANS[f].ldk}` : (state.tab === 'ent' ? '1階・エントランス' : '架空の物件・地上14階');
   $('#floorNow').textContent = f ? `${f}階` : '—';
   $('#back').classList.toggle('show', !!f || state.tab === 'ent');
   $('#hint').classList.toggle('off', !!f || state.tab === 'ent');
@@ -532,7 +532,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   if (t === 'ph') selectFloor(F_MAX); else if (t === 'ent') toExterior(true); else selectFloor(state.lastRes);
 });
 const list = $('#floorList');
-for (let f = F_MAX; f >= F_MIN; f--) { const b = document.createElement('button'); b.dataset.f = f; b.innerHTML = `<span>${f}階</span><small>${PLANS[f].name}</small>`; b.onclick = () => selectFloor(f); list.appendChild(b); }
+for (let f = F_MAX; f >= F_MIN; f--) { const b = document.createElement('button'); b.dataset.f = f; b.innerHTML = `<span>${f}階</span><small>${PLANS[f].name} ${PLANS[f].ldk}</small>`; b.onclick = () => selectFloor(f); list.appendChild(b); }
 $('#floorBtn').onclick = () => { const o = list.classList.toggle('open'); $('#floorBtn').setAttribute('aria-expanded', o); };
 const openDlg = () => $('#dlg').classList.add('open');
 $('#cta').onclick = openDlg; document.querySelectorAll('[data-cta]').forEach(b => b.onclick = openDlg);
