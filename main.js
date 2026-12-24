@@ -2,6 +2,7 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PLANS, makeRooms } from './rooms.js?v=202612242154';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#gl');
@@ -151,121 +152,6 @@ function plant(g, x, z, s = 1) {
   cyl(g, .04 * s, .5 * s, M.walnut, x, .5 * s, z, 6);
 }
 function lampStand(g, x, z) { cyl(g, .16, .03, M.bronze, x, 0, z, 16); cyl(g, .018, 1.4, M.bronze, x, 0, z, 6); const b = new THREE.Mesh(new THREE.SphereGeometry(.17, 16, 12), M.bulb); b.position.set(x, 1.5, z); g.add(b); }
-function bed(g, x, z, dir) { // dir: 頭の向き（-1なら-x側の壁、+1なら+x側の壁）
-  const cx = x + dir * -1.05;
-  box(g, 2.2, .3, 2.0, M.walnut, cx, 0, z);
-  box(g, 2.1, .26, 1.9, M.white, cx, .3, z);
-  box(g, 1.25, .08, 1.94, M.linen, cx - dir * .42, .56, z);
-  box(g, .1, 1.25, 2.5, M.onyx, x + dir * .06, 0, z, false);
-  for (const s of [-1, 1]) { box(g, .36, .14, .66, M.white, x + dir * -.32, .56, z + s * .46); box(g, .5, .48, .5, M.walnut, x + dir * -.3, 0, z + s * 1.4); const b = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), M.bulb); b.position.set(x + dir * -.3, .66, z + s * 1.4); g.add(b); }
-}
-function armchair(g, x, z, rot, mat = M.cream) {
-  const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot; g.add(c);
-  box(c, .85, .42, .85, mat, 0, 0, 0); box(c, .85, .5, .18, mat, 0, .42, -.34);
-  box(c, .14, .26, .85, mat, -.36, .42, 0); box(c, .14, .26, .85, mat, .36, .42, 0);
-}
-function chair(g, x, z, rot) { const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot; g.add(c); box(c, .46, .46, .46, M.linen, 0, 0, 0); box(c, .46, .44, .08, M.linen, 0, .46, -.19); }
-
-// ───────── 1フロアの室内を組む ─────────
-// ph = true のとき最上階（寝室の1つがジャグジー付きテラスに替わる）
-function buildInterior(ph) {
-  const g = new THREE.Group();
-  const stoneLiving = ph ? marbleD : marble, woodBed = ph ? woodD : wood;
-  const sofaMat = ph ? M.green : M.cream;
-
-  // 床
-  floorRect(g, 2, -7, 10, 7, stoneLiving);          // リビング
-  floorRect(g, -6, -7, 2, -2, stoneLiving);         // キッチン
-  floorRect(g, -10, -7, -6, -2, stoneD);            // エレベーターホール
-  floorRect(g, -10, -2, 2, 0, woodBed);             // 廊下
-  floorRect(g, -2.5, 0, 2, 7, woodBed);             // 主寝室
-  floorRect(g, -5.5, 0, -2.5, 7, stoneD);           // バスルーム
-  floorRect(g, -10, 0, -5.5, 7, ph ? deck : woodBed); // 寝室／テラス
-
-  // 壁（ドアの位置は切って空けてある）
-  wall(g, -10, -2, -8.6, -2); wall(g, -7.6, -2, -3.2, -2); wall(g, -0.8, -2, 2, -2);
-  wall(g, -6, -7, -6, -2, M.walnut);
-  wall(g, -10, 0, -8.2, 0); wall(g, -7.2, 0, -4.6, 0); wall(g, -3.7, 0, 0.9, 0); wall(g, 1.8, 0, 2, 0);
-  wall(g, -5.5, 0, -5.5, 7); wall(g, -2.5, 0, -2.5, 7);
-  wall(g, 2, 0, 2, 7, M.walnut);
-  wall(g, -10, -7, -10, -2, M.walnut); wall(g, -10, -7, -6, -7, M.walnut);
-
-  // エレベーターホール
-  for (const z of [-5.9, -3.9]) { box(g, 1.7, 2.5, 1.6, M.bronzeD, -8.9, 0, z); box(g, .04, 2.1, 1.1, M.onyx, -8.03, 0, z, false); }
-  for (let i = 0; i < 6; i++) box(g, 1.1, .16 * (i + 1), .28, M.slab, -6.75, 0, -6.7 + i * .28);
-
-  // キッチン
-  box(g, 5.2, .9, .62, M.walnut, -3.1, 0, -6.6); box(g, 5.2, .05, .66, stoneD, -3.1, .9, -6.6);
-  box(g, 5.2, .7, .36, M.walnut, -3.1, 1.6, -6.75);
-  box(g, 2.8, .9, 1.15, stoneG, -3.1, 0, -4.3); box(g, 2.95, .05, 1.25, stoneG, -3.1, .9, -4.3);
-  for (const x of [-4.0, -3.1, -2.2]) { cyl(g, .19, .05, M.linen, x, .66, -3.45, 16); cyl(g, .025, .66, M.bronze, x, 0, -3.45, 6); }
-  for (const x of [-3.8, -2.4]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.12, 14, 10), M.bulb); b.position.set(x, 2.05, -4.3); g.add(b); }
-
-  // ダイニング
-  box(g, 2.8, .06, 1.15, M.dark, 5.6, .72, -4.7); cyl(g, .32, .72, M.bronzeD, 5.6, 0, -4.7, 20, .22);
-  for (const x of [4.7, 5.6, 6.5]) { chair(g, x, -3.85, Math.PI); chair(g, x, -5.55, 0); }
-  for (const x of [4.9, 5.6, 6.3]) { const b = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), M.bulb); b.position.set(x, 1.95, -4.7); g.add(b); }
-  box(g, 2.6, .8, .45, M.walnut, 8.3, 0, -6.55);
-
-  // リビング：丸く囲むソファと炉
-  const cx = 6.6, cz = 3.0;
-  cyl(g, 2.9, .02, M.rug, cx, .012, cz, 48).castShadow = false;
-  for (let i = 0; i < 9; i++) {
-    const a = -2.2 + i * (4.4 / 8), s = new THREE.Group();
-    s.position.set(cx + Math.sin(a) * 2.05, 0, cz + Math.cos(a) * 2.05); s.rotation.y = a; g.add(s);
-    box(s, 1.02, .42, .82, sofaMat, 0, 0, 0); box(s, 1.02, .42, .2, sofaMat, 0, .42, .32);
-  }
-  cyl(g, .72, .34, stoneD, cx, 0, cz, 32); cyl(g, .3, .06, M.fire, cx, .34, cz, 20).castShadow = false;
-  box(g, 3.0, .42, .95, sofaMat, 5.6, 0, -1.3); box(g, 3.0, .42, .2, sofaMat, 5.6, .42, -1.68);
-  armchair(g, 8.6, -1.2, -.9, sofaMat);
-  box(g, .42, .5, 3.4, M.dark, 2.33, 0, 3.4); box(g, .05, 1.05, 1.9, M.screen, 2.13, 1.05, 3.4, false);
-  if (ph) { box(g, 1.5, .78, 1.3, M.dark, 8.4, 0, 5.4); box(g, 1.5, .06, .3, M.white, 8.4, .78, 4.7); }  // ピアノに見立てた箱
-  plant(g, 9.3, -6.3, 1.25); plant(g, 9.3, 6.3, 1.1); plant(g, 2.7, 6.4, .9);
-  lampStand(g, 9.3, -2.8); lampStand(g, 9.2, 0.6);
-
-  // 主寝室
-  bed(g, -2.42, 3.8, -1);
-  cyl(g, 1.5, .02, M.rug, 0.3, .012, 4.2, 32).castShadow = false;
-  armchair(g, 1.2, 6.0, 2.6); plant(g, 1.5, .55, .7);
-
-  // バスルーム
-  box(g, .6, .85, 2.4, M.walnut, -5.12, 0, 2.0); box(g, .64, .05, 2.4, marble, -5.12, .85, 2.0);
-  box(g, .05, .9, 1.9, M.onyx, -5.4, 1.2, 2.0, false);
-  const tub = cyl(g, .5, .58, M.white, -3.9, 0, 5.5, 28); tub.scale.set(1, 1, 1.75);
-  const tw = cyl(g, .42, .02, M.water, -3.9, .5, 5.5, 28); tw.scale.set(1, 1, 1.8); tw.castShadow = false;
-  box(g, .04, 2.1, 1.5, M.glass, -4.2, 0, 3.6, false); plant(g, -3.0, 6.5, .6);
-
-  // 寝室／テラス
-  if (ph) {
-    cyl(g, 1.45, .55, stoneD, -7.6, 0, 4.4, 36); cyl(g, 1.2, .03, M.water, -7.6, .53, 4.4, 36).castShadow = false;
-    for (const z of [1.2, 2.2]) { box(g, 1.9, .28, .7, M.cream, -8.4, 0, z); box(g, .5, .22, .7, M.cream, -9.1, .28, z); }
-    plant(g, -6.1, 6.3, 1.2); plant(g, -9.3, 6.3, 1.0); lampStand(g, -6.0, .7);
-  } else {
-    bed(g, -5.58, 4.0, 1);
-    box(g, 1.6, .05, .6, M.walnut, -9.3, .72, 1.6); box(g, .06, .72, .5, M.dark, -9.9, 0, 1.6); box(g, .06, .72, .5, M.dark, -8.7, 0, 1.6);
-    chair(g, -9.3, 2.3, Math.PI); plant(g, -9.3, 6.3, .9);
-  }
-
-  // 天井（部屋の中から見るときだけ出す）
-  const ceil = new THREE.Group(); ceil.visible = false; g.add(ceil);
-  const cr = ph ? [[-10, -7, 10, 0], [-5.5, 0, 10, 7]] : [[-10, -7, 10, 7]];
-  for (const [x1, z1, x2, z2] of cr) box(ceil, x2 - x1, .1, z2 - z1, M.ceil, (x1 + x2) / 2, WH, (z1 + z2) / 2);
-
-  // 部屋の灯り
-  const lamps = [[6.6, 1.9, 3.0, 1.5], [5.6, 1.8, -4.7, 1.1], [-3.1, 1.9, -4.3, 1.0], [-0.3, 1.8, 3.8, 1.0], [-7.6, 1.8, 3.8, .9], [-4.0, 1.9, 3.4, .8], [-4.0, 1.9, -1, .6]]
-    .map(([x, y, z, k]) => { const l = new THREE.PointLight(0xffc890, 0, 13, 1.4); l.position.set(x, y, z); l.userData.k = k; g.add(l); return l; });
-
-  // 見られる部屋（番号・名前・立つ位置・最初に向く方角）
-  const rooms = [
-    { no: '01', name: 'リビング', sub: '約112㎡', mx: 6.6, mz: 3.0, vx: 3.3, vz: -1.2, yaw: 2.45 },
-    { no: '02', name: '主寝室', sub: '約32㎡', mx: -0.2, mz: 3.8, vx: 1.3, vz: 1.0, yaw: -2.75 },
-    { no: '03', name: 'キッチン・ダイニング', sub: '約40㎡', mx: -3.1, mz: -4.3, vx: 1.2, vz: -2.9, yaw: -1.2 },
-    ph ? { no: '04', name: 'テラス・ジャグジー', sub: '約32㎡', mx: -7.6, mz: 4.4, vx: -7.7, vz: 0.9, yaw: 3.1 }
-       : { no: '04', name: '寝室', sub: '約32㎡', mx: -7.6, mz: 4.0, vx: -7.7, vz: 0.9, yaw: 2.6 },
-    { no: '05', name: 'バスルーム', sub: '約21㎡', mx: -3.9, mz: 4.6, vx: -4.1, vz: 0.9, yaw: 3.14 },
-  ];
-  return { group: g, ceil, lamps, rooms };
-}
 
 // ───────── 建物の外側 ─────────
 const tower = new THREE.Group(); scene.add(tower);
@@ -348,10 +234,10 @@ const land = new THREE.Group(); scene.add(land);
 const hi = new THREE.Mesh(new THREE.BoxGeometry(W + 1.6, FH, D + 1.6), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .22, depthWrite: false }));
 hi.visible = false; scene.add(hi);
 
-// 室内は2種類だけ作って、選んだ階に置き直す
-const interiors = { res: buildInterior(false), ph: buildInterior(true) };
-for (const k in interiors) { interiors[k].group.visible = false; scene.add(interiors[k].group); }
+// 室内は選ばれた階のぶんだけ組み立て、離れたら片づける（スマホの負担を増やさない）
+const buildInterior = makeRooms({ THREE, M, mats: { marble, marbleD, stoneD, stoneG, wood, woodD, deck }, tex, woodTex, stoneTex, rng, WH });
 let interior = null;
+function dropInterior() { if (!interior) return; scene.remove(interior.group); interior.dispose(); interior = null; }
 
 // ───────── 空と光 ─────────
 const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), new THREE.ShaderMaterial({
@@ -447,7 +333,7 @@ function buildMarkers() {
 function setTab(tab) { state.tab = tab; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
 function label() {
   const f = state.floor;
-  $('#sub').textContent = f ? (f === F_MAX ? '14階・最上階（1フロア1邸）' : `${f}階・1フロア1邸`) : (state.tab === 'ent' ? '1階・エントランス' : '架空の物件・地上14階');
+  $('#sub').textContent = f ? `${f}階・${PLANS[f].name}` : (state.tab === 'ent' ? '1階・エントランス' : '架空の物件・地上14階');
   $('#floorNow').textContent = f ? `${f}階` : '—';
   $('#back').classList.toggle('show', !!f || state.tab === 'ent');
   $('#hint').classList.toggle('off', !!f || state.tab === 'ent');
@@ -456,29 +342,27 @@ function label() {
 function selectFloor(f) {
   if (state.mode === 'room') closeRoom();
   f = clamp(f, F_MIN, F_MAX);
-  if (interior) { interior.group.visible = false; }
   for (const r of floors) { r.to = r.f > f ? 1 : 0; if (r.inner) { r.inner.visible = r.f !== f; r.fins.visible = r.f !== f; } }
   state.floor = f; state.mode = 'floor'; if (f !== F_MAX) state.lastRes = f;
-  interior = f === F_MAX ? interiors.ph : interiors.res;
-  interior.group.position.y = FLOOR_Y(f); interior.group.visible = true;
+  dropInterior(); interior = buildInterior(f);
+  interior.group.position.y = FLOOR_Y(f); scene.add(interior.group);
   setTab(f === F_MAX ? 'ph' : 'res'); buildMarkers(); label(); limits(); updateLamps(); placeSun(); hi.visible = false;
   const [p, t] = viewFloor(f); flyTo(p, t, 1700);
-  $('#floorList').classList.remove('open');
+  closeList(); keepHistory();
 }
 function toExterior(entrance = false) {
   if (state.mode === 'room') closeRoom();
   for (const r of floors) { r.to = 0; if (r.inner) { r.inner.visible = true; r.fins.visible = true; } }
-  if (interior) interior.group.visible = false;
-  interior = null; state.floor = null; state.mode = 'exterior'; buildMarkers();
+  dropInterior(); state.floor = null; state.mode = 'exterior'; buildMarkers();
   setTab(entrance ? 'ent' : 'res'); label(); limits(); placeSun();
-  const [p, t] = entrance ? viewEntrance() : viewExterior(); flyTo(p, t, 1600);
+  const [p, t] = entrance ? viewEntrance() : viewExterior(); flyTo(p, t, 1600); closeList(); keepHistory();
 }
 
 // ───────── 実写風の写真（AIで作った完成予想） ─────────
 // 元の3Dと同じカメラ位置で作ってあるので、写真の中の位置から向きの角度を計算できる。
 // 部屋を足すときは PHOTOS に1組足す（夜の写真が無い向きは night を書かない）。
 const PHOTOS = {
-  'res:01': { made: 9, views: [
+  '9:01': { made: 9, views: [
     { key: 'table', label: '食卓側', yaw: 63, dusk: 'photo/living_table_dusk.jpg' },
     { key: 'sofa', label: 'ソファ側', yaw: 140, dusk: 'photo/living_sofa_dusk.jpg', night: 'photo/living_sofa_night.jpg' },
   ], start: 1 },
@@ -486,7 +370,7 @@ const PHOTOS = {
 const P_ASPECT = 16 / 9, P_TAN = Math.tan(THREE.MathUtils.degToRad(74) / 2) * P_ASPECT;
 const photo = { set: null, on: false, i: 0, pan: .5, extra: 0, iw: 1, w: 1 };
 const photoLayer = $('#photo');
-const roomKey = (r) => (state.floor === F_MAX ? 'ph:' : 'res:') + r.no;
+const roomKey = (r) => `${state.floor}:${r.no}`;   // 写真は、その間取りの階だけに出す
 for (const set of Object.values(PHOTOS)) {
   set.ready = false;
   const imgs = [];
@@ -576,12 +460,12 @@ function enterRoom(i) {
   renderer.render(scene, camera);
   $('#roomBg').style.backgroundImage = `url(${canvas.toDataURL('image/jpeg', .6)})`;
   state.mode = 'room'; controls.enabled = false; activeCam = rcam;
-  $('#roomNo').textContent = `${state.floor}階・ROOM ${r.no}`; $('#roomName').textContent = r.name; $('#roomSub').textContent = `${r.sub}（見本の数字）`;
+  $('#roomNo').textContent = `${state.floor}階 ${PLANS[state.floor].name}・ROOM ${r.no}`; $('#roomName').textContent = r.name; $('#roomSub').textContent = `${r.sub}（見本の数字）`;
   $('#room').classList.add('open'); $('#roomHud').classList.add('open'); canvas.classList.add('room');
   interior.ceil.visible = true; yaw = r.yaw; pitch = -.04;
   rcam.position.set(r.vx, FLOOR_Y(state.floor) + 1.5, r.vz);
   for (const m of interior.rooms) m.el.style.display = 'none';
-  updateLamps(); openPhoto(); layoutCanvas(); $('#roomClose').focus();
+  updateLamps(); openPhoto(); layoutCanvas(); $('#roomClose').focus(); keepHistory();
 }
 function closeRoom() {
   if (state.mode !== 'room') return;
@@ -591,16 +475,34 @@ function closeRoom() {
   updateLamps(); layoutCanvas();
 }
 
+// ───────── スマホの「戻る」 ─────────
+// 部屋 → 間取り → 建物全体 の順に1段ずつ戻す。押した段の数だけ履歴を積んでおく。
+let hist = 0;
+const depth = () => state.mode === 'room' ? 2 : (state.floor || state.tab === 'ent') ? 1 : 0;
+function keepHistory() { while (hist < depth()) { history.pushState({ naiken: ++hist }, ''); } }
+window.addEventListener('popstate', () => {
+  hist = Math.max(0, hist - 1);
+  if ($('#dlg').classList.contains('open')) $('#dlg').classList.remove('open');
+  else if (state.mode === 'room') closeRoom();
+  else if (depth() === 1) toExterior(false);
+  keepHistory();
+});
+function closeList() { $('#floorList').classList.remove('open'); $('#floorBtn').setAttribute('aria-expanded', false); }
+
 // ───────── 操作 ─────────
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-let down = null;
+let down = null; const fingers = new Set();
 function pickFloor(e) {
   ptr.set(e.clientX / window.innerWidth * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const hit = ray.intersectObjects(pickable.filter(o => o.visible && o.parent.visible), false)[0];
   return hit ? hit.object.userData.floor : null;
 }
-canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, yaw, pitch }; if (state.mode === 'room') canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', (e) => {
+  closeList(); fingers.add(e.pointerId);
+  down = { x: e.clientX, y: e.clientY, yaw, pitch, multi: fingers.size > 1 }; if (state.mode === 'room') canvas.setPointerCapture(e.pointerId);
+});
+window.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); down = null; });
 canvas.addEventListener('pointermove', (e) => {
   if (state.mode === 'room') { if (down) { yaw = down.yaw - (e.clientX - down.x) * .0052; pitch = clamp(down.pitch + (e.clientY - down.y) * .004, -.55, .45); } return; }
   if (down || fly || e.pointerType === 'touch') { $('#tip').style.display = 'none'; hi.visible = false; return; }
@@ -609,8 +511,8 @@ canvas.addEventListener('pointermove', (e) => {
   else { hi.visible = false; tip.style.display = 'none'; canvas.style.cursor = ''; }
 });
 window.addEventListener('pointerup', (e) => {
-  const d = down; down = null;
-  if (!d || state.mode === 'room' || fly || e.target !== canvas) return;
+  const d = down; down = null; fingers.delete(e.pointerId);
+  if (!d || d.multi || state.mode === 'room' || fly || e.target !== canvas) return;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) return;
   const f = pickFloor(e); if (f && f !== state.floor) { $('#tip').style.display = 'none'; selectFloor(f); }
 });
@@ -630,13 +532,14 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   if (t === 'ph') selectFloor(F_MAX); else if (t === 'ent') toExterior(true); else selectFloor(state.lastRes);
 });
 const list = $('#floorList');
-for (let f = F_MAX; f >= F_MIN; f--) { const b = document.createElement('button'); b.dataset.f = f; b.innerHTML = `<span>${f}階</span><small>${f === F_MAX ? '最上階' : '住戸'}</small>`; b.onclick = () => selectFloor(f); list.appendChild(b); }
+for (let f = F_MAX; f >= F_MIN; f--) { const b = document.createElement('button'); b.dataset.f = f; b.innerHTML = `<span>${f}階</span><small>${PLANS[f].name}</small>`; b.onclick = () => selectFloor(f); list.appendChild(b); }
 $('#floorBtn').onclick = () => { const o = list.classList.toggle('open'); $('#floorBtn').setAttribute('aria-expanded', o); };
 const openDlg = () => $('#dlg').classList.add('open');
 $('#cta').onclick = openDlg; document.querySelectorAll('[data-cta]').forEach(b => b.onclick = openDlg);
 $('#dlgClose').onclick = () => $('#dlg').classList.remove('open');
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg').classList.remove('open'); });
-window.addEventListener('resize', () => { layoutCanvas(); if (!fly && state.mode !== 'room') { const [p, t] = state.floor ? viewFloor(state.floor) : (state.tab === 'ent' ? viewEntrance() : viewExterior()); camera.position.copy(p); controls.target.copy(t); } });
+let lastW = window.innerWidth;
+window.addEventListener('resize', () => { layoutCanvas(); const turned = window.innerWidth !== lastW; lastW = window.innerWidth; if (turned && !fly && state.mode !== 'room') { const [p, t] = state.floor ? viewFloor(state.floor) : (state.tab === 'ent' ? viewEntrance() : viewExterior()); camera.position.copy(p); controls.target.copy(t); } });
 
 // ───────── 毎フレーム ─────────
 const v3 = new THREE.Vector3(); let last = performance.now();
@@ -677,4 +580,4 @@ layoutCanvas();
 limits(); label(); applyTime(.33);
 $('#fail').remove();
 requestAnimationFrame(frame);
-window.__naiken = { state, photo, photoDeg, selectFloor, enterRoom, closeRoom, toExterior, applyTime, floors, renderer };
+window.__naiken = { state, photo, photoDeg, selectFloor, enterRoom, scene, camera, rcam, get interior() { return interior; }, get flying() { return !!fly; }, closeRoom, toExterior, applyTime, floors, renderer };
