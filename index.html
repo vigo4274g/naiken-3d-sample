@@ -62,11 +62,17 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* 部屋を選ぶボタン（親指の届く所） */
 #roomBar{left:50%;bottom:calc(104px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100vw - 20px));display:none;flex-wrap:wrap;gap:6px}
 #roomBar.show{display:flex}
-#roomBar button{flex:1 1 30%;min-height:50px;padding:4px 6px;border-radius:12px;background:rgba(28,22,18,.88);border:1px solid rgba(246,239,230,.38);
+#roomBar button,#roomNav button{flex:1 1 30%;min-height:50px;padding:4px 6px;border-radius:12px;background:rgba(28,22,18,.88);border:1px solid rgba(246,239,230,.38);
   color:var(--ink);font-size:13px;font-weight:700;line-height:1.3;word-break:keep-all;touch-action:manipulation}
-#roomBar button:hover,#roomBar button:active{background:var(--cream);color:var(--dark)}
-#roomBar small{margin-right:5px;font-size:11px;font-weight:600;opacity:.72}
-@media (min-width:721px){#roomBar button{flex:1 1 0}}
+#roomBar button:hover,#roomBar button:active,#roomNav button:active,#roomNav button[aria-current]{background:var(--cream);color:var(--dark)}
+#roomBar small,#roomNav small{margin-right:5px;font-size:11px;font-weight:600;opacity:.72}
+@media (min-width:721px){#roomBar button,#roomNav button{flex:1 1 0}}
+/* 部屋の中から、そのまま別の部屋へ */
+#roomNav{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:12px 14px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+@media (hover:hover){#roomNav button:hover{border-color:var(--cream)}}
+#gl.swap,#photo.swap{animation:swap .35s ease-out}
+@keyframes swap{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#gl.swap,#photo.swap{animation:none}}
 
 /* 下：時刻 */
 #timeBox{left:50%;bottom:calc(46px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(430px,calc(100vw - 40px))}
@@ -91,8 +97,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #room{position:fixed;inset:0;z-index:30;display:none}
 #room.open{display:block}
 #roomBg{position:absolute;inset:-30px;background-size:cover;background-position:center;filter:blur(18px) brightness(.5);}
-#roomCard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(880px,calc(100vw - 28px));
+#roomCard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(880px,calc(100vw - 28px));max-height:calc(100dvh - 16px);display:flex;flex-direction:column;
   background:#1a1512;border:1px solid var(--line);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#roomCard>*{flex:none}
+#roomCard>#roomView{flex:0 1 auto;min-height:0}  /* 画面が低いときは絵のほうを縮めて、ボタンを必ず出す */
 #roomView{position:relative;width:100%;aspect-ratio:16/10;max-height:58dvh;border-radius:14px 14px 0 0}
 #roomHud{position:fixed;z-index:45;pointer-events:none;display:none}
 #roomHud.open{display:block}
@@ -114,15 +122,17 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #roomTime b{font-size:13px;color:var(--ink);min-width:44px;letter-spacing:.04em}
 #photoNote{padding:4px 20px 0;font-size:11px;color:var(--dim);line-height:1.6}
 #photoNote:empty{display:none}
-#dial{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:10px;text-shadow:0 1px 8px rgba(0,0,0,.7)}
-#dial svg{width:46px;height:46px}
-#dial b{display:block;font-size:20px;font-weight:700;letter-spacing:.02em}
-#dial span{display:block;font-size:9px;letter-spacing:.14em;color:var(--dim)}
+#dial{position:absolute;left:10px;top:10px;padding:7px 7px 5px;border-radius:12px;background:rgba(27,21,18,.78);border:1px solid rgba(246,239,230,.3);text-align:center}
+#dial svg{display:block}
+#dial span{display:block;margin-top:4px;font-size:11px;font-weight:700;line-height:1.3}
+#dial span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:#ff8a3d;border:1.5px solid #fff;box-sizing:content-box;vertical-align:-1px}
+#dragHint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(27,21,18,.78);font-size:12px;white-space:nowrap;transition:opacity .4s}
+#dragHint.off{opacity:0}
 #roomClose{position:absolute;right:10px;top:10px;width:46px;height:46px;border-radius:50%;pointer-events:auto;
   background:rgba(27,21,18,.6);border:1px solid rgba(246,239,230,.5);font-size:15px}
-#roomInfo{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 20px 18px}
+#roomInfo{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 20px 14px}
 #roomInfo small{display:block;font-size:10px;letter-spacing:.16em;color:var(--dim);margin-bottom:6px}
-#roomInfo h2{display:inline;font-size:20px;font-weight:700;letter-spacing:.04em}
+#roomInfo h2{display:inline;word-break:keep-all;font-size:20px;font-weight:700;letter-spacing:.04em}
 #roomInfo p{display:inline;margin-left:12px;font-size:11px;color:var(--dim)}
 
 /* 予約（見本） */
@@ -142,13 +152,30 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   #tabs button{padding:8px 13px;font-size:11px}
   #floorPick{right:12px;top:122px}
   #back{left:12px;top:122px}
-  #roomInfo{padding:12px 16px 16px}
+  #roomInfo{padding:10px 16px 12px}
+  #roomCard{top:auto;bottom:8px;transform:translateX(-50%);width:calc(100vw - 16px)}  /* 下に固定＝部屋を変えてもボタンの位置が動かない */
+  #roomNav{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
   .mk{min-width:46px;padding:0}
   .mk span{display:none}  /* 名前は下のボタンに出す（札どうしが重なるため） */
   #roomInfo h2{font-size:17px}
   #roomInfo p{display:block;margin:6px 0 0}
   #photoBar,#roomTime,#photoNote{padding-left:16px;padding-right:16px}
   #roomView{aspect-ratio:4/5;max-height:54dvh}
+}
+/* スマホ横向き：絵を左、ボタンを右に */
+@media (max-height:480px) and (orientation:landscape){
+  #roomCard{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:repeat(5,auto) 1fr;width:calc(100vw - 16px);height:calc(100dvh - 16px)}
+  #roomCard>*{grid-column:2}
+  #roomCard>#roomView{grid-column:1;grid-row:1/-1;aspect-ratio:auto;height:100%;max-height:none}
+  #photoBar{padding:8px 12px 0}
+  #roomTime{padding:4px 12px 0}
+  #photoNote{padding:0 12px;line-height:1.4}
+  #roomInfo{padding:6px 12px}
+  #roomInfo h2{font-size:16px}
+  #roomInfo p{display:block;margin:2px 0 0}
+  #roomInfo small{margin-bottom:2px;letter-spacing:.02em}
+  #roomNav{padding:8px;grid-row:6;align-self:end}
+  #roomNav button{flex:1 1 30%;min-height:46px;font-size:12px}
 }
 </style>
 </head>
@@ -199,14 +226,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
       <div><small id="roomNo"></small><h2 id="roomName"></h2><p id="roomSub"></p></div>
       <button class="cta" data-cta>内見を予約する</button>
     </div>
+    <div id="roomNav" role="group" aria-label="別の部屋へ移る"></div>
   </div>
 </div>
 <div id="roomHud">
   <div id="photo"></div>
-  <div id="dial">
-    <svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="21" fill="rgba(27,21,18,.6)" stroke="rgba(246,239,230,.4)"/><g id="wedge"><path d="M23 23 L12 6 A20 20 0 0 1 34 6 Z" fill="rgba(243,233,218,.85)"/></g><circle cx="23" cy="23" r="2.4" fill="#1b1512"/></svg>
-    <div><b id="deg">0°</b><span>ドラッグで見回す</span></div>
-  </div>
+  <div id="dial"><svg id="map" role="img" aria-label="間取り図の中の、今いる場所と見ている向き"></svg><span>今ここ</span></div>
+  <div id="dragHint">ドラッグで見回す</div>
   <button id="roomClose" aria-label="閉じる">✕</button>
 </div>
 
@@ -219,6 +245,6 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}
 </script>
-<script type="module" src="./main.js?v=202612242222"></script>
+<script type="module" src="./main.js?v=202612242358"></script>
 </body>
 </html>

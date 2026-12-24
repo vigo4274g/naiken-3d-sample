@@ -2,7 +2,7 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612242222';
+import { PLANS, makeRooms } from './rooms.js?v=202612242358';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#gl');
@@ -337,12 +337,15 @@ function limits() {
 // ───────── 画面の切り替え ─────────
 const markers = $('#markers');
 function buildMarkers() {
-  markers.innerHTML = ''; $('#roomBar').innerHTML = ''; $('#roomBar').classList.toggle('show', !!interior);
+  markers.innerHTML = ''; $('#roomBar').innerHTML = ''; $('#roomNav').innerHTML = ''; $('#roomBar').classList.toggle('show', !!interior);
   if (!interior) return;
   interior.rooms.forEach((r, i) => {
     const b = document.createElement('button'); b.className = 'mk'; b.innerHTML = `<b>${r.no}</b><span>${r.name}</span>`;
     b.setAttribute('aria-label', `${r.name}を見る`); b.onclick = () => enterRoom(i); markers.appendChild(b); r.el = b;
-    const c = document.createElement('button'); c.innerHTML = `<small>${r.no}</small>` + r.name.replace(/(?!^)(リビング|ダイニング|ジャグジー|バスルーム)$/, '<wbr>$1'); c.onclick = () => { landNow(); enterRoom(i); }; $('#roomBar').appendChild(c);
+    for (const bar of ['#roomBar', '#roomNav']) {   // 間取りの画面用と、部屋の中用
+      const c = document.createElement('button'); c.innerHTML = `<small>${r.no}</small>` + r.name.replace(/(?!^)(リビング|ダイニング|ジャグジー|バスルーム)$/, '<wbr>$1');
+      c.onclick = () => { landNow(); enterRoom(i); }; $(bar).appendChild(c);
+    }
   });
 }
 function setTab(tab) { state.tab = tab; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
@@ -421,7 +424,8 @@ function photoLayout() {
     if (i === photo.i) d.style.transform = `translate(${-photo.extra * photo.pan}px, ${(r.height - ih) / 2}px)`;
   });
 }
-function photoDeg() { const u = (photo.extra * photo.pan + photo.w / 2) / photo.iw; return photo.set.views[photo.i].yaw + THREE.MathUtils.radToDeg(Math.atan((u - .5) * 2 * P_TAN)); }
+function photoDeg(px = photo.w / 2) { const u = (photo.extra * photo.pan + px) / photo.iw;   // px＝画面の左端からの位置
+  return photo.set.views[photo.i].yaw + THREE.MathUtils.radToDeg(Math.atan((u - .5) * 2 * P_TAN)); }
 function photoView(i, pan = .5) {
   photo.i = clamp(i, 0, photo.set.views.length - 1); photo.pan = pan;
   document.querySelectorAll('#views button').forEach((b, k) => { b.classList.toggle('on', k === photo.i); b.setAttribute('aria-pressed', k === photo.i); });
@@ -450,9 +454,44 @@ function openPhoto() {
 function closePhoto() { photo.on = false; photo.set = null; photoLayer.classList.remove('on'); $('#photoBar').classList.remove('on'); photoCaption(); }
 let pdown = null;
 photoLayer.addEventListener('pointerdown', (e) => { pdown = { x: e.clientX, pan: photo.pan }; photoLayer.setPointerCapture(e.pointerId); });
-photoLayer.addEventListener('pointermove', (e) => { if (!pdown) return; photo.pan = pdown.pan; if (photoMove(pdown.x - e.clientX)) pdown = { x: e.clientX, pan: photo.pan }; });
+photoLayer.addEventListener('pointermove', (e) => { if (!pdown) return; $('#dragHint').classList.add('off'); photo.pan = pdown.pan; if (photoMove(pdown.x - e.clientX)) pdown = { x: e.clientX, pan: photo.pan }; });
 for (const t of ['pointerup', 'pointercancel']) photoLayer.addEventListener(t, () => { pdown = null; });
 $('#mode3d').onclick = () => photoShow(!photo.on);
+
+// ───────── 左上の小さな間取り図（今いる場所と、見えている範囲） ─────────
+// 向きは「間取りの画面」と同じ（縦長の画面では90度回す）
+const map = { key: '', to: null, eye: null, cone: null };
+function drawMap() {
+  const tall = aspect() < 1, r = interior.rooms[state.room], to = map.to = tall ? (x, z) => [-z, x] : (x, z) => [x, z];
+  const w = tall ? D : W, h = tall ? W : D, P = (x, z) => to(x, z).map(n => n.toFixed(2)).join(' '), box = $('#roomView').getBoundingClientRect();
+  const px = Math.min(tall ? 126 : 92, box.height * (tall ? .42 : .34)) / (h + .8), svg = $('#map');   // 1mが何pxか
+  svg.setAttribute('viewBox', `${-w / 2 - .4} ${-h / 2 - .4} ${w + .8} ${h + .8}`); svg.setAttribute('width', (w + .8) * px); svg.setAttribute('height', (h + .8) * px);
+  const fs = 10 / px;
+  svg.innerHTML = `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" fill="rgba(246,239,230,.16)" stroke="#f6efe6" stroke-width="${1.4 / px}"/>`
+    + '<path id="mapCone" fill="#ffc46b" fill-opacity=".72"/>'
+    + `<path d="${interior.segs.map(([a, b, c, d]) => `M${P(a, b)}L${P(c, d)}`).join('')}" stroke="#f6efe6" stroke-width="${1.4 / px}" fill="none"/>`
+    + interior.rooms.map((m) => { const [x, y] = to(m.mx, m.mz), [ex, ey] = to(r.vx, r.vz); return Math.hypot((x - ex) * px, (y - ey) * px) < 13 ? '' : `<text x="${x}" y="${y}" font-size="${fs}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#fff" stroke="#1b1512" stroke-width="${2.4 / px}" paint-order="stroke">${m.no}</text>`; }).join('')
+    + `<circle cx="${to(r.vx, r.vz)[0]}" cy="${to(r.vx, r.vz)[1]}" r="${4.2 / px}" fill="#ff8a3d" stroke="#fff" stroke-width="${1.6 / px}"/>`;
+  map.eye = [r.vx, r.vz]; map.cone = $('#mapCone'); map.key = '';
+}
+function sightLen(ox, oz, dx, dz) {   // 壁か窓に当たるまでの距離
+  let t = Math.min(dx > 0 ? (W / 2 - ox) / dx : dx < 0 ? (-W / 2 - ox) / dx : 1e9, dz > 0 ? (D / 2 - oz) / dz : dz < 0 ? (-D / 2 - oz) / dz : 1e9);
+  for (const [x1, z1, x2, z2] of interior.segs) {
+    const hz = z1 === z2, k = hz ? (z1 - oz) / dz : (x1 - ox) / dx; if (!(k > 0 && k < t)) continue;
+    const p = hz ? ox + dx * k : oz + dz * k; if (p >= Math.min(hz ? x1 : z1, hz ? x2 : z2) && p <= Math.max(hz ? x1 : z1, hz ? x2 : z2)) t = k;
+  }
+  return t;
+}
+function turnMap() {
+  if (!map.cone) return;
+  let a, b;
+  if (photo.on) { a = THREE.MathUtils.degToRad(photoDeg(0)); b = THREE.MathUtils.degToRad(photoDeg(photo.w)); }
+  else { const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(rcam.fov) / 2) * rcam.aspect); a = yaw - half; b = yaw + half; }
+  const key = a.toFixed(3) + b.toFixed(3); if (key === map.key) return; map.key = key;
+  const [ox, oz] = map.eye, pts = [[ox, oz]];
+  for (let i = 0; i <= 48; i++) { const q = a + (b - a) * i / 48, dx = Math.sin(q), dz = -Math.cos(q), t = sightLen(ox, oz, dx, dz); pts.push([ox + dx * t, oz + dz * t]); }
+  map.cone.setAttribute('d', 'M' + pts.map(p => map.to(...p).map(n => n.toFixed(2)).join(' ')).join('L') + 'Z');
+}
 
 // ───────── 部屋の中へ ─────────
 function layoutCanvas() {
@@ -460,7 +499,7 @@ function layoutCanvas() {
     const r = $('#roomView').getBoundingClientRect();
     Object.assign(canvas.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
     Object.assign($('#roomHud').style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    renderer.setSize(r.width, r.height, false); rcam.aspect = r.width / r.height; rcam.updateProjectionMatrix(); photoLayout();
+    renderer.setSize(r.width, r.height, false); rcam.aspect = r.width / r.height; rcam.updateProjectionMatrix(); photoLayout(); drawMap();
   } else {
     Object.assign(canvas.style, { left: '0', top: '0', width: '', height: '' });
     const w = window.innerWidth, h = window.innerHeight;
@@ -468,19 +507,23 @@ function layoutCanvas() {
   }
 }
 // 注意書きの行数で小窓の高さが変わると中央寄せの位置も動くので、写真と3Dを合わせ直す
-new ResizeObserver(() => { if (state.mode === 'room') layoutCanvas(); }).observe($('#roomCard'));
+{ const ro = new ResizeObserver(() => { if (state.mode === 'room') layoutCanvas(); }); ro.observe($('#roomCard')); ro.observe($('#roomView')); }
+function fadeIn(el) { el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap'); }
 function enterRoom(i) {
   if (!interior || fly) return;
+  const moving = state.mode === 'room';   // 部屋の中から、そのまま別の部屋へ移るとき
+  if (moving && state.room === i) return;
   const r = interior.rooms[i]; state.room = i;
-  renderer.render(scene, camera);
-  $('#roomBg').style.backgroundImage = `url(${canvas.toDataURL('image/jpeg', .6)})`;
+  if (moving) { closePhoto(); down = pdown = null; fadeIn(canvas); fadeIn(photoLayer); }
+  else { renderer.render(scene, camera); $('#roomBg').style.backgroundImage = `url(${canvas.toDataURL('image/jpeg', .6)})`; }
+  [...$('#roomNav').children].forEach((b, k) => k === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
   state.mode = 'room'; controls.enabled = false; activeCam = rcam;
   $('#roomNo').textContent = `${state.floor}階 ${PLANS[state.floor].name}・ROOM ${r.no}`; $('#roomName').textContent = r.name; $('#roomSub').textContent = `${r.sub}（見本の数字）`;
   $('#room').classList.add('open'); $('#roomHud').classList.add('open'); canvas.classList.add('room');
   interior.ceil.visible = true; yaw = r.yaw; pitch = -.04;
   rcam.position.set(r.vx, FLOOR_Y(state.floor) + 1.5, r.vz);
   for (const m of interior.rooms) m.el.style.display = 'none';
-  updateLamps(); openPhoto(); layoutCanvas(); $('#roomClose').focus(); keepHistory();
+  updateLamps(); openPhoto(); layoutCanvas(); if (!moving) $('#roomClose').focus(); keepHistory();
 }
 function closeRoom() {
   if (state.mode !== 'room') return;
@@ -519,7 +562,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 window.addEventListener('pointercancel', (e) => { fingers.delete(e.pointerId); down = null; });
 canvas.addEventListener('pointermove', (e) => {
-  if (state.mode === 'room') { if (down) { yaw = down.yaw - (e.clientX - down.x) * .0052; pitch = clamp(down.pitch + (e.clientY - down.y) * .004, -.55, .45); } return; }
+  if (state.mode === 'room') { if (down) { $('#dragHint').classList.add('off'); yaw = down.yaw - (e.clientX - down.x) * .0052; pitch = clamp(down.pitch + (e.clientY - down.y) * .004, -.55, .45); } return; }
   if (down || fly || e.pointerType === 'touch') { $('#tip').style.display = 'none'; hi.visible = false; return; }
   const f = pickFloor(e), tip = $('#tip');
   if (f && f !== state.floor) { hi.visible = true; hi.position.y = baseY(f) + FH / 2; tip.style.display = 'block'; tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; tip.textContent = f === F_MAX ? '14階（最上階）を見る' : `${f}階を見る`; canvas.style.cursor = 'pointer'; }
@@ -574,8 +617,7 @@ function frame(now) {
 
   if (state.mode === 'room') {
     rcam.rotation.set(pitch, -yaw, 0, 'YXZ');
-    const deg = ((Math.round(photo.on ? photoDeg() : yaw * 180 / Math.PI) % 360) + 360) % 360;
-    $('#deg').textContent = deg + '°'; $('#wedge').setAttribute('transform', `rotate(${deg} 23 23)`);
+    turnMap();
   } else if (interior) {
     const w = window.innerWidth, h = window.innerHeight, show = !fly;
     const on = [];
@@ -603,4 +645,4 @@ layoutCanvas();
 limits(); label(); applyTime(.33);
 $('#fail').remove();
 requestAnimationFrame(frame);
-window.__naiken = { state, photo, photoDeg, selectFloor, enterRoom, scene, camera, rcam, get interior() { return interior; }, get flying() { return !!fly; }, closeRoom, toExterior, applyTime, floors, renderer };
+window.__naiken = { map, sightLen, get yaw() { return yaw; }, state, photo, photoDeg, selectFloor, enterRoom, scene, camera, rcam, get interior() { return interior; }, get flying() { return !!fly; }, closeRoom, toExterior, applyTime, floors, renderer };

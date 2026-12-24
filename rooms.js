@@ -90,7 +90,8 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     let g = root;   // いま家具を置いている先
     const wallM = mat(P.wall), acc = mat(P.accent, .7), sofaM = mat(P.sofa, .95), sofa2 = mat(P.sofa2, .95), rugM = mat(P.rug, 1), cover = mat(P.cover, .95);
     const front = mat(P.front, .5), island = mat(P.island, .35), metal = mat(P.metal, .4, .6), F1 = floorMat(P.floor), F2 = floorMat(P.floorBed);
-    const wallSeg = (x1, z1, x2, z2, m = wallM) => { const hz = z1 === z2; box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
+    const segs = [];   // 小さな間取り図用に、壁の位置を控えておく
+    const wallSeg = (x1, z1, x2, z2, m = wallM) => { segs.push([x1, z1, x2, z2]); const hz = z1 === z2; box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
 
     // ── 家具 ──
     const plant = (x, z, s = 1) => { cyl(g, .26 * s, .5 * s, M.pot, x, 0, z, 16, .32 * s); cyl(g, .04 * s, .6 * s, M.walnut, x, .5 * s, z, 6); for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry((.34 + r() * .16) * s, 1), M.leaf); const a = i * 1.7 + r(); l.position.set(x + Math.cos(a) * .2 * s, (1.05 + i * .2) * s, z + Math.sin(a) * .2 * s); l.castShadow = true; g.add(l); } };
@@ -306,6 +307,6 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
       { no: '05', name: P.bath === 'hinoki' ? '檜のバスルーム' : 'バスルーム', sub: m2(area(bathS)), ...camB },
     ];
     if (cam6) rooms.push({ no: '06', name: R4[P.r6], sub: m2(area(extra)), ...cam6 });
-    return { group: root, ceil, lamps, rooms, dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } };
+    return { group: root, ceil, lamps, rooms, segs, dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } };
   };
 }
