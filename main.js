@@ -2,7 +2,7 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612242204';
+import { PLANS, makeRooms } from './rooms.js?v=202612242222';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#gl');
@@ -305,15 +305,29 @@ function placeSun() {
 // ───────── カメラの動き ─────────
 let fly = null;
 function flyTo(pos, target, dur = 1500, done) { fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, s: performance.now(), dur, done }; controls.enabled = false; }
+// 飛んでいる途中で部屋を選ばれたら、その場で着地させる
+function landNow() { if (fly) { camera.position.copy(fly.p1); controls.target.copy(fly.t1); camera.lookAt(fly.t1); fly = null; } }
+// 上のボタンと下のボタンの間（空いている所）に絵の中心をずらす。shift＝上へずらす量（px）
+let shift = 0, shiftTo = 0;
+function setShift(v) { shift = v; const w = window.innerWidth, h = window.innerHeight; if (Math.abs(v) < .5) camera.clearViewOffset(); else camera.setViewOffset(w, h, 0, v, w, h); }
 const aspect = () => window.innerWidth / window.innerHeight;
 function fitDist(halfW, halfH) { const v = THREE.MathUtils.degToRad(camera.fov) / 2, h = Math.atan(Math.tan(v) * aspect()); return Math.max(halfW / Math.tan(h), halfH / Math.tan(v)); }
-function viewExterior() { const t = new THREE.Vector3(0, TOP * .5, 2), d = fitDist(30, TOP * .78), az = .62, el = .13; return [new THREE.Vector3(t.x + Math.sin(az) * Math.cos(el) * d, t.y + Math.sin(el) * d, t.z + Math.cos(az) * Math.cos(el) * d), t]; }
-function viewEntrance() { const t = new THREE.Vector3(0, 4.5, 16), d = fitDist(17, 9); return [new THREE.Vector3(d * .42, 5.5, 16 + d * .9), t]; }
+function viewExterior() { shiftTo = 0; const t = new THREE.Vector3(0, TOP * .5, 2), d = fitDist(30, TOP * .78), az = .62, el = .13; return [new THREE.Vector3(t.x + Math.sin(az) * Math.cos(el) * d, t.y + Math.sin(el) * d, t.z + Math.cos(az) * Math.cos(el) * d), t]; }
+function viewEntrance() { shiftTo = 0; const t = new THREE.Vector3(0, 4.5, 16), d = fitDist(17, 9); return [new THREE.Vector3(d * .42, 5.5, 16 + d * .9), t]; }
 function viewFloor(f) {
   const t = new THREE.Vector3(0, baseY(f) + .6, 0), portrait = aspect() < 1, el = 1.02;
   const d = portrait ? fitDist(D / 2 + 1.6, (W / 2 + 5) * .92) : fitDist(W / 2 + 2.5, (D / 2 + 4.5) * .92);
   const az = portrait ? Math.PI / 2 : 0;   // 縦長の画面では建物を90度回して長辺を縦に収める
-  return [new THREE.Vector3(Math.sin(az) * Math.cos(el) * d, t.y + Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d), t];
+  const h = window.innerHeight, small = window.innerWidth <= 720, y1 = small ? 176 : 126, y2 = h - (small ? 218 : 166), probe = new THREE.PerspectiveCamera(camera.fov, aspect(), 1, 900), q = new THREE.Vector3();
+  let dist = d, pos, mid = h / 2;
+  for (let n = 0; n < 6; n++) {
+    pos = new THREE.Vector3(Math.sin(az) * Math.cos(el) * dist, t.y + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
+    probe.position.copy(pos); probe.lookAt(t); probe.updateMatrixWorld(); let a = 1e9, b = -1e9;
+    for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) for (const y of [0, 2.9]) { const py = (.5 - q.set(x, FLOOR_Y(f) + y, z).project(probe).y * .5) * h; a = Math.min(a, py); b = Math.max(b, py); }
+    mid = (a + b) / 2; if (b - a <= y2 - y1) break; dist *= (b - a) / (y2 - y1) * 1.005;
+  }
+  shiftTo = mid - (y1 + y2) / 2;
+  return [pos, t];
 }
 function limits() {
   if (state.floor) { controls.minDistance = 9; controls.maxDistance = 110; controls.maxPolarAngle = 1.25; }
@@ -323,11 +337,12 @@ function limits() {
 // ───────── 画面の切り替え ─────────
 const markers = $('#markers');
 function buildMarkers() {
-  markers.innerHTML = '';
+  markers.innerHTML = ''; $('#roomBar').innerHTML = ''; $('#roomBar').classList.toggle('show', !!interior);
   if (!interior) return;
   interior.rooms.forEach((r, i) => {
-    const b = document.createElement('button'); b.className = 'mk'; b.textContent = r.no; b.dataset.name = r.name;
+    const b = document.createElement('button'); b.className = 'mk'; b.innerHTML = `<b>${r.no}</b><span>${r.name}</span>`;
     b.setAttribute('aria-label', `${r.name}を見る`); b.onclick = () => enterRoom(i); markers.appendChild(b); r.el = b;
+    const c = document.createElement('button'); c.innerHTML = `<small>${r.no}</small>` + r.name.replace(/(?!^)(リビング|ダイニング|ジャグジー|バスルーム)$/, '<wbr>$1'); c.onclick = () => { landNow(); enterRoom(i); }; $('#roomBar').appendChild(c);
   });
 }
 function setTab(tab) { state.tab = tab; document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); }
@@ -539,7 +554,7 @@ $('#cta').onclick = openDlg; document.querySelectorAll('[data-cta]').forEach(b =
 $('#dlgClose').onclick = () => $('#dlg').classList.remove('open');
 $('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') $('#dlg').classList.remove('open'); });
 let lastW = window.innerWidth;
-window.addEventListener('resize', () => { layoutCanvas(); const turned = window.innerWidth !== lastW; lastW = window.innerWidth; if (turned && !fly && state.mode !== 'room') { const [p, t] = state.floor ? viewFloor(state.floor) : (state.tab === 'ent' ? viewEntrance() : viewExterior()); camera.position.copy(p); controls.target.copy(t); } });
+window.addEventListener('resize', () => { layoutCanvas(); const turned = window.innerWidth !== lastW; lastW = window.innerWidth; if (turned && !fly && state.mode !== 'room') { const [p, t] = state.floor ? viewFloor(state.floor) : (state.tab === 'ent' ? viewEntrance() : viewExterior()); camera.position.copy(p); controls.target.copy(t); setShift(shiftTo); } else if (shift) setShift(shift); });
 
 // ───────── 毎フレーム ─────────
 const v3 = new THREE.Vector3(); let last = performance.now();
@@ -550,6 +565,7 @@ function frame(now) {
     else r.lift = r.to;
     r.group.position.y = r.y + ease(r.lift) * 70; r.group.visible = r.lift < .985;
   }
+  if (shift !== shiftTo) setShift(Math.abs(shiftTo - shift) < .6 ? shiftTo : shift + (shiftTo - shift) * Math.min(1, dt * 4));
   if (fly) {
     const k = clamp((now - fly.s) / fly.dur, 0, 1), e = ease(k);
     camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); camera.lookAt(controls.target);
@@ -562,12 +578,19 @@ function frame(now) {
     $('#deg').textContent = deg + '°'; $('#wedge').setAttribute('transform', `rotate(${deg} 23 23)`);
   } else if (interior) {
     const w = window.innerWidth, h = window.innerHeight, show = !fly;
+    const on = [];
     for (const r of interior.rooms) {
       v3.set(r.mx, FLOOR_Y(state.floor) + 1.0, r.mz).project(camera);
       const ok = show && v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05;
       r.el.style.display = ok ? 'block' : 'none';
-      if (ok) r.el.style.transform = `translate(${(v3.x * .5 + .5) * w}px, ${(-v3.y * .5 + .5) * h}px)`;
+      if (ok) on.push({ el: r.el, x: (v3.x * .5 + .5) * w, y: (-v3.y * .5 + .5) * h });
     }
+    // 丸（46px）どうしが近すぎると押し間違えるので、50px以上離す
+    if (w <= 720) for (let n = 0; n < 8; n++) for (let a = 0; a < on.length; a++) for (let b = a + 1; b < on.length; b++) {
+      const p = on[a], q = on[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, m = (66 - d) / 2; if (Math.abs(dx) >= 49 || Math.abs(dy) >= 49 || m <= 0) continue;
+      p.x -= dx / d * Math.min(m, 3); p.y -= dy / d * Math.min(m, 3); q.x += dx / d * Math.min(m, 3); q.y += dy / d * Math.min(m, 3);
+    }
+    for (const o of on) o.el.style.transform = `translate(${o.x}px, ${o.y - 23}px) translateX(-50%)`;
   }
   sky.position.copy(activeCam.position);
   if (!photo.on) renderer.render(scene, activeCam);   // 写真で隠れている間は3Dを描かない
