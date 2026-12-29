@@ -2,8 +2,8 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612300029';
-import { sunAt, SEASONS } from './real/sun.js?v=202612300029';
+import { PLANS, makeRooms } from './rooms.js?v=202612300108';
+import { sunAt, SEASONS } from './real/sun.js?v=202612300108';
 
 const $ = (s) => document.querySelector(s);
 // 開発中の実写に近い表示。URLに ?real=1 を付けたときだけ動く（付けなければ今までどおり）
@@ -650,13 +650,13 @@ function frame(now) {
 }
 
 // ───────── 実写に近い表示（?real=1） ─────────
-const READY = [9];
+const READY = [2,3,4,5,6,7,8,9,10,11,12,13,14];
 let real$ = null, seq = 0, capAt = 0;
-function loadTown() { return RL.townP ||= import('./real/town.js?v=202612300029').then(m => { RL.town = m.createTown({ renderer, rng, sky, land, base: new URL('./real/', import.meta.url).href }); applyTime(state.t); }); }
+function loadTown() { return RL.townP ||= import('./real/town.js?v=202612300108').then(m => { RL.town = m.createTown({ renderer, rng, sky, land, base: new URL('./real/', import.meta.url).href }); applyTime(state.t); }); }
 function realLoad(f) {
   const id = ++seq, t0 = performance.now(); if (READY && !READY.includes(f)) { $('#realState').textContent = `細かい表示は${READY.join('・')}階だけ。ほかは準備中`; return; }
   $('#realState').textContent = '細かい表示を読み込み中…';
-  real$ ||= import('./real/real.js?v=202612300029').then(m => RL.api = m.createReal({ renderer, scene, artMat: buildInterior.artMat }));
+  real$ ||= import('./real/real.js?v=202612300108').then(m => RL.api = m.createReal({ renderer, scene, artMat: buildInterior.artMat }));
   const town = loadTown();
   real$.then(api => api.load(f)).then(async it => { await town; if (id === seq) await RL.api.prepare(it, rcam, () => id === seq); return it; }).then(it => {
     if (id !== seq || state.floor !== f || !interior) return it.dispose();   // 読んでいる間に別の階へ移った
@@ -665,7 +665,7 @@ function realLoad(f) {
     RL.on = true; RL.loadMs = performance.now() - t0; $('#realState').textContent = ''; applyTime(state.t); realCapture(); RL.exp = RL.expTo; warmUp(id);
   }).catch(e => { console.error(e); if (id === seq) $('#realState').textContent = '細かい表示を読み込めませんでした。簡易表示のままです。'; });
 }
-let lightDue = null, shadowAt = 0, shadowDue = false, capStep = -1, capP = null;
+let wasLift = false, lightDue = null, shadowAt = 0, shadowDue = false, capStep = -1, capP = null;
 function realLight(gold = 0) { lightDue = gold; RL.dirty = Math.max(RL.dirty, 2); if (!RL.on) flushLight(); }
 function flushLight() { if (lightDue == null) return; const g = lightDue; lightDue = null; lightNow(g); }
 function lightNow(gold) {
@@ -678,7 +678,8 @@ function lightNow(gold) {
   capAt = performance.now() + 160; capStep = -1;
 }
 async function warmUp(id) {   // 部屋に入る前に、部屋の中で使う描画の準備を少しずつ済ませる（画面には出ない）
-  for (const k of ['lace', 'linen', 'drape', 'velvet', 'black']) { await new Promise(r => setTimeout(r, 60)); if (id === seq && state.mode !== 'room') RL.api.cloth(k); }   // 生地も先に描いておく
+  for (const k of ['lace', 'linen', 'drape', 'velvet', 'black']) { await new Promise(r => setTimeout(r, 60)); if (id === seq && state.mode !== 'room') RL.api.cloth(k); }
+  if (id !== seq || !interior?.show) return;   // 生地も先に描いておく
   let n = 0; const cam = rcam.clone(), i0 = interior; for (const r of i0.rooms) for (let k = 0; k < 4; k++) {
     await new Promise(r => requestAnimationFrame(r)); if (id !== seq || interior !== i0 || state.mode === 'room' || fly) { if (fly && id === seq && interior === i0) { k--; continue; } return; }
     cam.position.set(r.vx, FLOOR_Y(state.floor) + 1.5, r.vz); cam.rotation.set(-.05, k * Math.PI / 2, 0, 'YXZ'); cam.fov = 95; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); i0.ceil.visible = true; i0.show(i0.rooms.indexOf(r)); renderer.setViewport(0, 0, 64, 64); renderer.render(scene, cam); if (n < 6) { if (!n) RL.api.begin(cam.position); RL.api.face(n); } n++; renderer.setViewport(0, 0, canvas.width / renderer.getPixelRatio(), canvas.height / renderer.getPixelRatio()); i0.show(null); i0.ceil.visible = false; renderer.render(scene, activeCam);
@@ -721,7 +722,7 @@ const Q = { steps: [2, 1.6, 1.25, 1], i: 0, t: [], prev: 0, hold: 0 };   // 動�
 Q.steps = Q.steps.filter(s => s <= Math.max(1, Math.min(2, window.devicePixelRatio || 1)));
 if (REAL && matchMedia('(pointer: coarse)').matches && Q.steps.length > 3) { Q.i = 1; renderer.setPixelRatio(Q.steps[1]); }   // スマホは、なめらかさを優先して控えめな細かさから始める
 function realFrame(now) {
-  const room = state.mode === 'room'; renderer.shadowMap.autoUpdate = !room && !RL.on || floors.some(r => r.lift !== r.to);
+  const room = state.mode === 'room'; const lifting = floors.some(r => r.lift !== r.to); renderer.shadowMap.autoUpdate = !RL.on && (!room || lifting); if (RL.on && (lifting || wasLift)) shadowDue = true; wasLift = lifting;   // 新しい表示の影は必ず castShadows で描く（見える所だけの形で描くと影が欠ける）
   const dt = Math.min(.05, (now - (RL.at || now)) / 1000); RL.at = now; if (RL.on) easeLight(dt);
   if (capAt && now > capAt || capStep >= 0) capTick(); if (RL.on && lightDue != null) flushLight();
   if (Math.abs(RL.expTo - RL.exp) > .004) { RL.exp += (RL.expTo - RL.exp) * (1 - Math.exp(-dt * 6)); RL.dirty = Math.max(RL.dirty, 1); } if (RL.on) renderer.toneMappingExposure = RL.exp;
@@ -738,7 +739,7 @@ if (REAL) {
   document.body.classList.add('real'); $('#note').textContent = '開発中の見本｜架空の物件です。場所・方位・カーテンの透け方は仮の設定です。';
   document.querySelectorAll('#roomTime span').forEach((s, i) => s.textContent = ['朝', '夜'][i]);
   const pick = (id, opts, get, set) => { const el = $(id); for (const [k, label, color] of opts) { const b = document.createElement('button'); b.textContent = label; if (color != null) b.style.setProperty('--c', '#' + color.toString(16).padStart(6, '0')); b.onclick = () => { set(k); paint(); applyTime(state.t); }; b.dataset.k = k; el.appendChild(b); } const paint = () => [...el.children].forEach(b => { const on = b.dataset.k === String(get()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); paint(); };
-  import('./real/curtain.js?v=202612300029').then(({ TYPES, COLORS }) => {
+  import('./real/curtain.js?v=202612300108').then(({ TYPES, COLORS }) => {
     pick('#pType', Object.entries(TYPES).map(([k, v]) => [k, v.label]), () => RL.curtain.type, k => RL.curtain.type = k);
     pick('#pColor', Object.entries(COLORS).map(([k, v]) => [k, v[0], v[1]]), () => RL.curtain.color, k => RL.curtain.color = k);
   });

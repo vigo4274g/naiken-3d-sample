@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300029';
+import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300108';
 const BASE = new URL('.', import.meta.url).href;
 const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
 // 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
@@ -62,7 +62,7 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     else if (name === 'm|screen') m = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: .12, ...P });
     else if (kind === 'mdl') { const fl = MODELS[hex] || 0; m = new THREE.MeshStandardMaterial({ ...P }); if (fl & 4) m.side = THREE.DoubleSide; if (fl & 2) { m.alphaTest = .42; m.alphaToCoverage = true; } wait = flakes(m, 'mdl_' + hex, 1, 1, 1).then(() => { if (fl & 1) { m.metalnessMap = m.aoMap = m.roughnessMap; m.metalness = 1; } m.needsUpdate = true; }); }
     else if (kind === 'art') { m = new THREE.MeshStandardMaterial({ map: artMat(+hex).map, roughness: .85, ...P }); }
-    else if (LIB[name]) { const [t, sc, nk = 1, rk = 1, tint] = LIB[name], base = { 'm|linen': 0xcdbfa9, 'm|cream': 0xe6dccb, 'm|green': 0x2f5a47, 'm|rug': 0xbfb09a, 'm|ceil': 0xf6f2ea }[name]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set(tint === 'c' ? base : tint ?? 0xffffff); if (tint === 'c' || /^carpet/.test(name)) m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; }
+    else if (LIB[name]) { const [t, sc, nk = 1, rk = 1, tint] = LIB[name], base = { 'm|linen': 0xcdbfa9, 'm|cream': 0xe6dccb, 'm|green': 0x2f5a47, 'm|rug': 0xbfb09a, 'm|ceil': 0xf6f2ea }[name]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set(tint === 'c' ? base : tint ?? 0xffffff); if (tint === 'c' || /^carpet/.test(name)) m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; if (name === 'm|ceil') { m.color.set(base); wait = wait.then(() => { m.map = m.roughnessMap = null; m.needsUpdate = true; }); } }   // 天井は白い塗装。色とつやの模様は雲のようなムラに見えるので使わない
     else if (KIND[kind]) { const [t, sc, nk, rk] = KIND[kind]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set('#' + hex); if (kind === 'veneer') { const l = m.color.r * .21 + m.color.g * .72 + m.color.b * .07; m.color.lerp(new THREE.Color(l, l * .97, l * .9), .38); } m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; }
     else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .3, metalness: 1, ...P });
     else if (kind === 'lacquer') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .38, ...P });
