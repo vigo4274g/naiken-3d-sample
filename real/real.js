@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Curtain, TYPES, COLORS } from './curtain.js?v=202612292355';
+import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300011';
 const BASE = new URL('.', import.meta.url).href;
 const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
 // 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
@@ -84,11 +84,11 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
       made.push(m); if (wait) waits.push(wait); uvScale(o.geometry, /^art/.test(name) ? 32 : rep); if (/^art/.test(name)) { const u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i)); }
       const n = new THREE.Mesh(o.geometry, m); n.matrix.copy(o.matrixWorld); n.matrixAutoUpdate = false; n.name = name; const thin = /glass|water|bulb|fire|onyx/.test(name); n.castShadow = !thin; n.receiveShadow = !thin; if (/glass|water/.test(name)) n.renderOrder = 3; (top ? ceil : group).add(n); own.push(o.geometry); parts.push(n); o.material.dispose();
     }
-    const cur = new Curtain(meta.curtains), cm = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 1, transparent: true, envMap: env, envMapIntensity: .0 });
-    cm.onBeforeCompile = (s) => { s.uniforms.uIn = curtainIn; s.uniforms.uOut = curtainOut; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 inw; varying vec3 vInw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInw = normalMatrix * inw;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uIn, uOut; varying vec3 vInw;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if NUM_DIR_LIGHTS > 0\n{ float k = step(0., dot(vInw, directionalLights[0].direction) * dot(vInw, vViewPosition)); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k; }\n#endif').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.) normal = -normal;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIn + diffuseColor.rgb * uOut;').replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\nirradiance = vec3(0.);\n#endif'); };
-    waits.push(getTex('linen_c', true).then(t => { cm.map = t; cm.needsUpdate = true; })); cm.userData.tex = ['linen_c'];
+    const spans = meta.drapes || meta.curtains, cur = new Curtain(spans), cm = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 1, transparent: true, envMap: env, envMapIntensity: .0 });
+    cm.onBeforeCompile = (s) => { s.uniforms.uIn = curtainIn; s.uniforms.uOut = curtainOut; s.uniforms.uSheen = curtainSheen; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 inw; varying vec3 vInw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInw = normalMatrix * inw;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uIn, uOut; uniform float uSheen; varying vec3 vInw;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.directDiffuse = vec3(0.); reflectedLight.directSpecular = vec3(0.);\n#endif').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.) normal = -normal;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float nv = abs(dot(normalize(normal), normalize(vViewPosition))), rim = pow(1. - nv, 2.5); diffuseColor.a = 1. - pow(1. - min(diffuseColor.a, .999), 1. / max(nv, .3)); totalEmissiveRadiance += diffuseColor.rgb * (uIn * (1. + uSheen * rim * 5.) + uOut); }').replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\nirradiance = vec3(0.);\n#endif'); };
+    cm.map = cloth('sheer');
     const mesh = new THREE.Mesh(cur.geo, cm); mesh.receiveShadow = false; mesh.renderOrder = 2; mesh.frustumCulled = false; group.add(mesh); made.push(cm); own.push(cur.geo);
-    const rail = new THREE.Group(); { const rm = new THREE.MeshStandardMaterial({ color: 0xe9e4dc, roughness: .5 }); made.push(rm); for (const [s, a, b] of meta.curtains) { const h = s === 'S' || s === 'N', q = new THREE.BoxGeometry(h ? b - a : .05, .035, h ? .05 : b - a), r = new THREE.Mesh(q, rm); own.push(q); const c = (a + b) / 2, d = .17; r.position.set(h ? c : s === 'W' ? 10 - d : -10 + d, 2.8, h ? (s === 'S' ? 7 - d : -7 + d) : c); rail.add(r); } } group.add(rail);
+    const rail = new THREE.Group(); { const rm = new THREE.MeshBasicMaterial({ color: 0xe9e4dc }); rail.userData.m = rm; made.push(rm); for (const [s, a, b] of spans) { const h = s === 'S' || s === 'N', q = new THREE.BoxGeometry(h ? b - a : .05, .035, h ? .05 : b - a), r = new THREE.Mesh(q, rm); own.push(q); const c = (a + b) / 2, d = .17; r.position.set(h ? c : s === 'W' ? 10 - d : -10 + d, 2.8, h ? (s === 'S' ? 7 - d : -7 + d) : c); rail.add(r); } } group.add(rail);
     await Promise.all(waits);
     const it = { f, group, ceil, lamps: [], rooms: meta.rooms, segs: meta.segs, lms, rt, made, cur, curMat: cm, curMesh: mesh, rail, real: true };
     // 部屋ごとに「立ち位置から見える所」だけを描く（tools/vis.cjs で調べた一覧。32三角形ごとに1ビット）
@@ -106,7 +106,7 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     ceil.visible = false; it.dispose = () => { cut.forEach(l => l.forEach(g => g?.dispose())); for (const m of made) { live.delete(m); (m.userData.tex || []).forEach(freeTex); m.dispose(); } own.forEach(x => x.dispose()); Object.values(lms).forEach(t => { t.image.close?.(); t.dispose(); }); rt.dispose(); if (shared.lm.value === rt.texture) shared.lm.value = null; };
     return it;
   }
-  const curtainIn = { value: new THREE.Color() }, curtainOut = { value: new THREE.Color() };
+  const curtainIn = { value: new THREE.Color() }, curtainOut = { value: new THREE.Color() }, curtainSheen = { value: 0 }, cloths = {}, cloth = (k) => cloths[k] ||= fabric(k);   // 生地は、選ばれた時に1回だけ描く
 
   // ── 光の強さを決めて混ぜる ──
   // L = { el, az(建物から見た太陽の向き・+x が0), sunC, sunI, skyC, skyI, lamp }
@@ -119,8 +119,8 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     const old = renderer.getRenderTarget(), am = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(it.rt); renderer.render(mixScene, mixCam); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = am; renderer.shadowMap.needsUpdate = nu;
     shared.lm.value = it.rt.texture;
     for (const m of it.made) if (m.userData.glow) m.emissiveIntensity = m.userData.glow * (.02 + L.lamp * .6);
-    it.cur.shape(C.type === 'none' ? 1 : C.open); it.curMesh.visible = it.rail.visible = C.type !== 'none'; it.curMesh.castShadow = T.shadow; it.curMat.color.set(COLORS[C.color][1]).multiplyScalar(1 / .6 * .92); it.curMat.opacity = C.type === 'sheer' ? .66 : 1; it.curMat.transparent = C.type === 'sheer'; it.curMat.depthWrite = true;
-    curtainOut.value.copy(L.skyC).multiplyScalar(L.skyI * .55 * T.glow).add(tmp(L.sunC, day * .22 * T.glow)); curtainIn.value.copy(L.skyC).multiplyScalar(L.skyI * .1 * through(T.diffuse)).add(tmp(new THREE.Color(1, .8, .58), L.lamp * .16));
+    it.cur.shape(C.type === 'none' ? 1 : C.open); it.curMesh.visible = it.rail.visible = C.type !== 'none'; it.curMesh.castShadow = T.shadow; it.curMat.color.set(COLORS[C.color][1]); if (C.type !== 'none') it.curMat.map = cloth(C.type); it.curMat.roughness = T.rough; curtainSheen.value = T.sheen; it.curMat.depthWrite = true;
+    curtainOut.value.copy(L.skyC).multiplyScalar(L.skyI * .55 * T.glow).add(tmp(L.sunC, day * .22 * T.glow)); curtainIn.value.copy(L.skyC).multiplyScalar(L.skyI * .13 * through(T.diffuse)).add(tmp(new THREE.Color(1, .8, .58), L.lamp * .2)); it.rail.userData.m.color.set(0xe9e4dc).multiply(curtainIn.value);
     return 1 - c * (1 - (T.shadow ? 1 : T.direct));   // 日差しそのものの残り。影を落とす布は、影のほうで遮る
   }
   const tmp = (c, k) => c.clone().multiplyScalar(k);
@@ -146,5 +146,5 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     let s = 0, n = 0; for (const i of [0, 1, 4, 5, 3]) { try { renderer.readRenderTargetPixels(crt, 96, 96, 64, 64, px, i); } catch { return null; } for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { s += Math.log(Math.min(l, 4) + .004); n++; } } }
     return n ? Math.exp(s / n) : null;
   }
-  return { load, light, capture, begin, face, finish, prepare };
+  return { load, light, capture, begin, face, finish, prepare, cloth: (k) => renderer.initTexture(cloth(k)) };
 }
