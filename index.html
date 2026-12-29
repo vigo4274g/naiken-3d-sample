@@ -162,6 +162,26 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   #photoBar,#roomTime,#photoNote{padding-left:16px;padding-right:16px}
   #roomView{aspect-ratio:4/5;max-height:54dvh}
 }
+/* 開発中の実写に近い表示（?real=1） */
+#panel,#panelBtn,#realState{display:none}
+.real #panelBtn{display:block;position:absolute;right:10px;bottom:10px;min-height:44px;padding:0 16px;border-radius:999px;pointer-events:auto;background:rgba(27,21,18,.82);border:1px solid rgba(246,239,230,.5);font-size:13px;font-weight:700}
+.real #dragHint{bottom:62px}
+.real #realState:not(:empty){display:block;position:absolute;left:10px;bottom:16px;padding:6px 12px;border-radius:999px;background:rgba(27,21,18,.82);font-size:12px}
+.panel #panel{display:block;position:fixed;z-index:50;right:20px;bottom:20px;width:340px;max-height:calc(100dvh - 40px);overflow:auto;padding:14px 16px 16px;border-radius:16px;background:#1f1915;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#panel .ph{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+#panelClose{width:44px;height:44px;margin:-8px -10px -4px 0}
+#panel p,#panel label{display:block;margin-top:10px;font-size:12px;color:var(--dim)}
+#panel label .time{display:block;width:100%}
+#panel small{display:block;margin-top:12px;font-size:11px;line-height:1.6;color:var(--dim)}
+.seg{display:flex;gap:4px;margin-top:5px}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:700}
+.seg button.on{background:var(--cream);color:var(--dark)}
+.sw button{font-size:11px;padding-top:18px;background:linear-gradient(var(--c),var(--c)) center 7px/20px 12px no-repeat}
+.sw button.on{background:linear-gradient(var(--c),var(--c)) center 7px/20px 12px no-repeat,var(--cream)}
+#benchBtn{width:100%;min-height:44px;margin-top:12px;border-radius:10px;border:1px solid var(--line);font-size:12px}
+#benchOut{display:block;margin-top:8px;font-size:12px;line-height:1.7}
+@media (max-width:720px){.panel #panel{left:8px;right:8px;bottom:8px;width:auto;max-height:44dvh}}
+@media (max-height:480px) and (orientation:landscape){.panel #panel{left:auto;right:12px;bottom:12px;width:322px;max-height:calc(100dvh - 24px)}}
 /* スマホ横向き：絵を左、ボタンを右に */
 @media (max-height:480px) and (orientation:landscape){
   #roomCard{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:repeat(5,auto) 1fr;width:calc(100vw - 16px);height:calc(100dvh - 16px)}
@@ -234,6 +254,20 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   <div id="dial"><svg id="map" role="img" aria-label="間取り図の中の、今いる場所と見ている向き"></svg><span>今ここ</span></div>
   <div id="dragHint">ドラッグで見回す</div>
   <button id="roomClose" aria-label="閉じる">✕</button>
+  <div id="realState" role="status"></div>
+  <button id="panelBtn" aria-expanded="false" aria-controls="panel">光・カーテン</button>
+</div>
+<div id="panel" role="group" aria-label="光とカーテンの設定">
+  <div class="ph"><b>光とカーテン</b><button id="panelClose" aria-label="設定を閉じる">✕</button></div>
+  <p>カーテン</p><div class="seg" id="pType"></div>
+  <label>開け具合<input id="pOpen" class="time set" type="range" min="0" max="100" aria-label="カーテンの開け具合"></label>
+  <p>色</p><div class="seg sw" id="pColor"></div>
+  <p>季節</p><div class="seg" id="pSeason"></div>
+  <p>大きな窓の向き</p><div class="seg" id="pFace"></div>
+  <label>日光の強さ<input id="pPower" class="time set" type="range" min="0" max="130" value="100" aria-label="日光の強さ"></label>
+  <p>照明</p><div class="seg" id="pLamp"></div>
+  <small>カーテンの透け方は仮の設定で、実物の測定値ではありません。場所は仮に広島市です。</small>
+  <button id="benchBtn">動きの軽さを測る（10秒）</button><output id="benchOut"></output>
 </div>
 
 <div id="dlg"><div>
@@ -243,8 +277,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 </div></div>
 
 <script type="importmap">
-{"imports":{"three":"./vendor/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js"}}
+{"imports":{"three":"./vendor/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js","three/addons/":"./vendor/addons/"}}
 </script>
-<script type="module" src="./main.js?v=202612242358"></script>
+<script type="module" src="./main.js?v=202612292338"></script>
 </body>
 </html>

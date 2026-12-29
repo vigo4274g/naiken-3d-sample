@@ -2,9 +2,13 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612242358';
+import { PLANS, makeRooms } from './rooms.js?v=202612292338';
+import { sunAt, SEASONS } from './real/sun.js?v=202612292338';
 
 const $ = (s) => document.querySelector(s);
+// 開発中の実写に近い表示。URLに ?real=1 を付けたときだけ動く（付けなければ今までどおり）
+const QS = new URLSearchParams(location.search), REAL = QS.get('real') === '1';
+const RL = { api: null, on: false, dirty: 3, season: 'autumn', face: 0, power: 1, lamp: 'auto', curtain: { type: 'sheer', open: .7, color: 'white' }, exp: 1, expTo: 1, last: '', loadMs: 0 };
 const canvas = $('#gl');
 
 // ───────── 寸法（1 = 1m） ─────────
@@ -237,7 +241,7 @@ hi.visible = false; scene.add(hi);
 // 室内は選ばれた階のぶんだけ組み立て、離れたら片づける（スマホの負担を増やさない）
 const buildInterior = makeRooms({ THREE, M, mats: { marble, marbleD, stoneD, stoneG, wood, woodD, deck }, tex, woodTex, stoneTex, rng, WH });
 let interior = null;
-function dropInterior() { if (!interior) return; scene.remove(interior.group); interior.dispose(); interior = null; }
+function dropInterior() { RL.on = false; if (!interior) return; scene.remove(interior.group); interior.dispose(); interior = null; }
 
 // ───────── 空と光 ─────────
 const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), new THREE.ShaderMaterial({
@@ -263,15 +267,17 @@ let night = 0;
 
 function setShadowArea(center, half) {
   const c = sun.shadow.camera; c.left = -half; c.right = half; c.top = half; c.bottom = -half; c.near = 1; c.far = 400; c.updateProjectionMatrix();
+  if (REAL && state.floor) { c.near = 128; c.far = 192; c.updateProjectionMatrix(); sun.shadow.bias = -.0003; sun.shadow.normalBias = .025; } else if (REAL) { sun.shadow.bias = -.0004; sun.shadow.normalBias = .06; }
   sun.target.position.copy(center); sun.position.copy(center).addScaledVector(sunDir, 160);
 }
 function applyTime(t) {
   state.t = t;
-  document.querySelectorAll('input.time').forEach(i => { if (+i.value !== Math.round(t * 1000)) i.value = Math.round(t * 1000); });
-  const hour = 15 + 6 * t, hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60 / 5) * 5;
+  document.querySelectorAll('input.time:not(.set)').forEach(i => { if (+i.value !== Math.round(t * 1000)) i.value = Math.round(t * 1000); });
+  const hour = REAL ? 5 + 17 * t : 15 + 6 * t, hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60 / 5) * 5;
   const clock = `${hh}:${String(mm).padStart(2, '0')}`; $('#clock').textContent = clock; $('#roomClock').textContent = clock;
   photoTime(t);
-  const el = THREE.MathUtils.degToRad(lerp(40, -9, t)), az = lerp(1.0, 0.15, t);
+  let el = THREE.MathUtils.degToRad(lerp(40, -9, t)), az = lerp(1.0, 0.15, t);
+  if (REAL) { const s = sunAt(SEASONS[RL.season].n, hour); el = s.el; az = Math.PI / 2 - (s.az - RL.face); RL.el = el; RL.az = az; }
   sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
   const sy = sunDir.y;
   night = 1 - sstep(-0.12, 0.26, sy);
@@ -290,10 +296,10 @@ function applyTime(t) {
   M.bulb.emissiveIntensity = .5 + 2.6 * night; M.onyx.emissiveIntensity = .35 + 1.3 * night;
   M.water.emissiveIntensity = .25 + .9 * night; land.userData.cityMat.emissiveIntensity = .045 * night;
   renderer.toneMappingExposure = lerp(1.0, .92, night);
-  updateLamps(); placeSun();
+  updateLamps(); placeSun(); if (REAL) realLight(gold);
 }
 function updateLamps() {
-  if (!interior) return;
+  if (!interior || RL.on) return;
   const k = Math.max(night, state.mode === 'room' ? .55 : .12);
   for (const l of interior.lamps) l.intensity = l.userData.k * k * 26;
 }
@@ -363,7 +369,7 @@ function selectFloor(f) {
   for (const r of floors) { r.to = r.f > f ? 1 : 0; if (r.inner) { r.inner.visible = r.f !== f; r.fins.visible = r.f !== f; } }
   state.floor = f; state.mode = 'floor'; if (f !== F_MAX) state.lastRes = f;
   dropInterior(); interior = buildInterior(f);
-  interior.group.position.y = FLOOR_Y(f); scene.add(interior.group);
+  interior.group.position.y = FLOOR_Y(f); scene.add(interior.group); if (REAL) realLoad(f);
   setTab(f === F_MAX ? 'ph' : 'res'); buildMarkers(); label(); limits(); updateLamps(); placeSun(); hi.visible = false;
   const [p, t] = viewFloor(f); flyTo(p, t, 1700);
   closeList(); keepHistory();
@@ -444,7 +450,7 @@ function photoShow(on) {
   photoLayout(); photoCaption();
 }
 function openPhoto() {
-  const set = PHOTOS[roomKey(interior.rooms[state.room])];
+  const set = REAL ? null : PHOTOS[roomKey(interior.rooms[state.room])];
   if (!set || !set.ready) { $('#photoBar').classList.remove('on'); return; }
   photo.set = set; $('#photoBar').classList.add('on');
   $('#views').innerHTML = '';
@@ -523,14 +529,14 @@ function enterRoom(i) {
   interior.ceil.visible = true; yaw = r.yaw; pitch = -.04;
   rcam.position.set(r.vx, FLOOR_Y(state.floor) + 1.5, r.vz);
   for (const m of interior.rooms) m.el.style.display = 'none';
-  updateLamps(); openPhoto(); layoutCanvas(); if (!moving) $('#roomClose').focus(); keepHistory();
+  updateLamps(); openPhoto(); layoutCanvas(); if (REAL) realEnter(); if (!moving) $('#roomClose').focus(); keepHistory();
 }
 function closeRoom() {
   if (state.mode !== 'room') return;
   closePhoto(); state.mode = 'floor'; state.room = null; activeCam = camera; controls.enabled = true;
   $('#room').classList.remove('open'); $('#roomHud').classList.remove('open'); canvas.classList.remove('room');
   if (interior) interior.ceil.visible = false;
-  updateLamps(); layoutCanvas();
+  updateLamps(); layoutCanvas(); if (REAL) realLeave();
 }
 
 // ───────── スマホの「戻る」 ─────────
@@ -581,7 +587,7 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#dlg').classList.contains('open')) $('#dlg').classList.remove('open'); else closeRoom(); } });
 
-document.querySelectorAll('input.time').forEach(i => i.addEventListener('input', (e) => applyTime(e.target.value / 1000)));
+document.querySelectorAll('input.time:not(.set)').forEach(i => i.addEventListener('input', (e) => applyTime(e.target.value / 1000)));
 $('#roomClose').onclick = closeRoom;
 $('#roomBg').onclick = closeRoom;
 $('#back').onclick = () => toExterior(false);
@@ -635,14 +641,85 @@ function frame(now) {
     for (const o of on) o.el.style.transform = `translate(${o.x}px, ${o.y - 23}px) translateX(-50%)`;
   }
   sky.position.copy(activeCam.position);
+  if (REAL) { realFrame(now); return requestAnimationFrame(frame); }
   if (!photo.on) renderer.render(scene, activeCam);   // 写真で隠れている間は3Dを描かない
   requestAnimationFrame(frame);
+}
+
+// ───────── 実写に近い表示（?real=1） ─────────
+const READY = [9];
+let real$ = null, seq = 0, capAt = 0;
+function realLoad(f) {
+  const id = ++seq, t0 = performance.now(); if (READY && !READY.includes(f)) { $('#realState').textContent = `細かい表示は${READY.join('・')}階だけ。ほかは準備中`; return; }
+  $('#realState').textContent = '細かい表示を読み込み中…';
+  real$ ||= import('./real/real.js?v=202612292338').then(m => RL.api = m.createReal({ renderer, scene, artMat: buildInterior.artMat }));
+  real$.then(api => api.load(f)).then(it => {
+    if (id !== seq || state.floor !== f || !interior) return it.dispose();   // 読んでいる間に別の階へ移った
+    const old = interior; scene.remove(old.group); old.dispose();
+    interior = { ...it, rooms: old.rooms, segs: old.segs, lamps: [] }; it.group.position.y = FLOOR_Y(f); it.ceil.visible = state.mode === 'room'; scene.add(it.group);
+    RL.on = true; RL.loadMs = performance.now() - t0; $('#realState').textContent = ''; applyTime(state.t); realCapture(); RL.exp = RL.expTo;
+  }).catch(e => { console.error(e); if (id === seq) $('#realState').textContent = '細かい表示を読み込めませんでした。簡易表示のままです。'; });
+}
+function realLight(gold = 0) {
+  RL.dirty = 3; moon.intensity = 0; RL.town?.set(night); scene.fog.near = 60; scene.fog.far = lerp(760, 900, night); if (night < 1) scene.fog.color.lerp(tmpA.set(0xdfeaf2), .35 * (1 - night)); const up = sstep(-.02, .12, sunDir.y); sun.intensity = 5.5 * RL.power * up;
+  renderer.shadowMap.needsUpdate = true; if (!RL.on) return;
+  const lamp = RL.lamp === 'on' ? 1 : RL.lamp === 'off' ? 0 : lerp(.12, 1, sstep(.3, -.02, sunDir.y));
+  const skyC = new THREE.Color(.93, .98, 1.06).lerp(tmpA.setRGB(1.08, .86, .72), gold * .75).lerp(tmpB.setRGB(.42, .55, 1), night), skyI = lerp(.62, .012, night) * lerp(1, .75, gold) * (.55 + .45 * RL.power);
+  sun.intensity *= RL.api.light(interior, { el: RL.el, az: RL.az, sunC: sun.color, sunI: 5.5 * RL.power * up, skyC, skyI, lamp }, RL.curtain);
+  capAt = performance.now() + 140;
+}
+function realCapture() {   // 部屋の映り込みと、明るさ合わせ
+  if (!RL.on) return; capAt = 0; const y = FLOOR_Y(state.floor); let box = null, p = new THREE.Vector3(0, y + 1.6, 0);
+  if (state.mode === 'room') { const r = interior.rooms[state.room]; p.set(r.vx, y + 1.5, r.vz); const s = (a, b) => Math.max(.4, sightLen(r.vx, r.vz, a, b)); box = { min: new THREE.Vector3(r.vx - s(-1, 1e-4), y, r.vz - s(1e-4, -1)), max: new THREE.Vector3(r.vx + s(1, 1e-4), y + WH, r.vz + s(1e-4, 1)) }; }
+  sky.position.copy(p); const hud = hi.visible; hi.visible = false; const a = RL.api.capture(p, box); hi.visible = hud; RL.lum = a;
+  if (a && state.mode === 'room') RL.expTo = clamp(lerp(.26, .17, night) / a, .55, RL.curtain.type === 'black' ? lerp(2.4, 5, RL.curtain.open) : lerp(5, 2.9, night));   // 遮光を閉めたら、暗さを残す
+  else RL.expTo = lerp(1.35, 2.2, night); RL.dirty = 3;
+}
+function realEnter() { document.body.classList.add('inroom'); realCapture(); RL.exp = RL.expTo; }
+function realLeave() { document.body.classList.remove('inroom', 'panel'); realCapture(); RL.exp = RL.expTo; }
+const Q = { steps: [2, 1.7, 1.4, 1.15, 1], i: 0, t: [], prev: 0, hold: 0 };   // 動きが重いときだけ、細かさを1段ずつ落とす
+Q.steps = Q.steps.filter(s => s <= Math.max(1, Math.min(2, window.devicePixelRatio || 1)));
+function realFrame(now) {
+  const room = state.mode === 'room'; renderer.shadowMap.autoUpdate = !room && !RL.on || floors.some(r => r.lift !== r.to);
+  if (capAt && now > capAt) realCapture();
+  if (Math.abs(RL.expTo - RL.exp) > .004) { RL.exp += (RL.expTo - RL.exp) * .16; RL.dirty = Math.max(RL.dirty, 1); } if (RL.on) renderer.toneMappingExposure = RL.exp;
+  const key = `${yaw.toFixed(5)}|${pitch.toFixed(5)}|${canvas.width}x${canvas.height}|${state.room}`; if (key !== RL.last) { RL.last = key; RL.dirty = Math.max(RL.dirty, 2); }
+  if (room && RL.dirty <= 0 && !RL.bench) { Q.prev = 0; return; }   // 何も変わっていなければ描かない（電池と熱のため）
+  RL.dirty--; renderer.render(scene, activeCam);
+  if (room && Q.prev) { const d = now - Q.prev; if (d < 200) { Q.t.push(d); RL.bench?.push(d); } if (Q.t.length >= 45) { const a = [...Q.t].sort((x, y) => x - y)[22]; Q.t.length = 0; if (a > 21 && Q.i < Q.steps.length - 1 && now > Q.hold) { Q.i++; Q.hold = now + 1500; renderer.setPixelRatio(Q.steps[Q.i]); layoutCanvas(); } } }
+  Q.prev = room ? now : 0;
+}
+if (REAL) {
+  import('./real/town.js?v=202612292338').then(m => { RL.town = m.createTown({ renderer, rng, sky, land, base: new URL('./real/', import.meta.url).href }); applyTime(state.t); });
+  document.body.classList.add('real'); $('#note').textContent = '開発中の見本｜架空の物件です。場所・方位・カーテンの透け方は仮の設定です。';
+  document.querySelectorAll('#roomTime span').forEach((s, i) => s.textContent = ['朝', '夜'][i]);
+  const pick = (id, opts, get, set) => { const el = $(id); for (const [k, label, color] of opts) { const b = document.createElement('button'); b.textContent = label; if (color != null) b.style.setProperty('--c', '#' + color.toString(16).padStart(6, '0')); b.onclick = () => { set(k); paint(); applyTime(state.t); }; b.dataset.k = k; el.appendChild(b); } const paint = () => [...el.children].forEach(b => { const on = b.dataset.k === String(get()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); paint(); };
+  import('./real/curtain.js?v=202612292338').then(({ TYPES, COLORS }) => {
+    pick('#pType', Object.entries(TYPES).map(([k, v]) => [k, v.label]), () => RL.curtain.type, k => RL.curtain.type = k);
+    pick('#pColor', Object.entries(COLORS).map(([k, v]) => [k, v[0], v[1]]), () => RL.curtain.color, k => RL.curtain.color = k);
+  });
+  pick('#pSeason', Object.entries(SEASONS).map(([k, v]) => [k, v.label]), () => RL.season, k => RL.season = k);
+  pick('#pFace', [['0', '南'], ['1', '西'], ['2', '北'], ['3', '東']], () => Math.round(RL.face / (Math.PI / 2)), k => RL.face = +k * Math.PI / 2);
+  pick('#pLamp', [['auto', '自動'], ['on', 'つける'], ['off', '消す']], () => RL.lamp, k => RL.lamp = k);
+  $('#pOpen').value = RL.curtain.open * 100; $('#pOpen').oninput = (e) => { RL.curtain.open = e.target.value / 100; applyTime(state.t); };
+  $('#pPower').oninput = (e) => { RL.power = e.target.value / 100; applyTime(state.t); };
+  $('#panelBtn').onclick = () => { const on = document.body.classList.toggle('panel'); $('#panelBtn').setAttribute('aria-expanded', on); }; $('#panelClose').onclick = () => $('#panelBtn').click();
+  // 計測：10秒かけて部屋を1周し、数字をそのまま出す
+  $('#benchBtn').onclick = () => {
+    if (RL.bench || state.mode !== 'room') return; const t0 = performance.now(), y0 = yaw, out = $('#benchOut'); RL.bench = []; out.textContent = '計測中…（10秒）';
+    const tick = () => { const k = (performance.now() - t0) / 10000; if (state.mode !== 'room') { RL.bench = null; out.textContent = ''; return; } yaw = y0 + Math.min(1, k) * Math.PI * 2; if (k < 1) return requestAnimationFrame(tick);
+      const d = RL.bench.sort((a, b) => a - b), sum = d.reduce((a, b) => a + b, 0), i = renderer.info, res = performance.getEntriesByType('resource'), mb = res.reduce((a, r) => a + (r.transferSize || r.encodedBodySize || 0), 0) / 1e6; RL.bench = null; yaw = y0;
+      RL.result = { fps: 1000 * d.length / sum, mid: d[d.length >> 1], p99: d[Math.floor(d.length * .99)], slow: d.filter(x => x > 25).length, n: d.length, calls: i.render.calls, tris: i.render.triangles, geo: i.memory.geometries, tex: i.memory.textures, load: RL.loadMs / 1000, mb, dpr: renderer.getPixelRatio() };
+      const r = RL.result; out.textContent = `平均 ${r.fps.toFixed(1)}FPS／1枚 中央値 ${r.mid.toFixed(1)}ms・遅い1% ${r.p99.toFixed(1)}ms／25ms超 ${r.slow}/${r.n}枚／描画命令 ${r.calls}・三角形 ${r.tris.toLocaleString()}／画像 ${r.tex}／階の読み込み ${r.load.toFixed(1)}秒・通信 ${r.mb.toFixed(1)}MB／細かさ ${r.dpr}・${canvas.width}x${canvas.height}／${state.floor}階 ROOM ${interior.rooms[state.room].no}／${navigator.userAgent.match(/iPhone OS [\d_]+|Mac OS X [\d_]+|Android [\d.]+/)?.[0] || ''}`; };
+    tick();
+  };
 }
 
 // ───────── 開始 ─────────
 layoutCanvas();
 { const [p, t] = viewExterior(); camera.position.copy(p); controls.target.copy(t); camera.lookAt(t); }
-limits(); label(); applyTime(.33);
+limits(); label(); applyTime(REAL ? .6 : .33);
 $('#fail').remove();
 requestAnimationFrame(frame);
-window.__naiken = { map, sightLen, get yaw() { return yaw; }, state, photo, photoDeg, selectFloor, enterRoom, scene, camera, rcam, get interior() { return interior; }, get flying() { return !!fly; }, closeRoom, toExterior, applyTime, floors, renderer };
+window.__naiken = { map, sightLen, get yaw() { return yaw; }, state, photo, photoDeg, selectFloor, enterRoom, scene, camera, rcam, get interior() { return interior; }, get flying() { return !!fly; }, closeRoom, toExterior, applyTime, floors, renderer, RL, sun, realCapture, look(y, p = -.04) { yaw = y; pitch = p; } };
+if (REAL && PLANS[QS.get('f')]) selectFloor(+QS.get('f'));   // ?real=1&f=9 で、その階から始める

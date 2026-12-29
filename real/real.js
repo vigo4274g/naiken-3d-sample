@@ -1,0 +1,124 @@
+// 実写に近い表示。選んだ階だけを読み込み、事前に計算した光を、時刻とカーテンに合わせて混ぜる。
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Curtain, TYPES, COLORS } from './curtain.js?v=202612292338';
+const BASE = new URL('.', import.meta.url).href;
+const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
+// 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
+const LIB = {
+  oak: ['oak', 2.4], ash: ['ash', 2.4], wood: ['wood', 2.4], woodD: ['woodD', 2.4], deck: ['ash', 2.4, 1, 1, 0x9a8a72],
+  concrete: ['concD', 3], concreteL: ['conc', 3], white: ['marbleW', 2.6, .3, .8], marble: ['marbleC', 2.6, .3, .8], marbleD: ['marbleC', 2.6, .3, .8, 0xe6d8c2], marbleG: ['marbleT', 2.6, .3, .8], marbleB: ['marbleB', 2.6, .3, .8],
+  stoneD: ['concD', 1.6, .8, .8, 0xa39c94], stoneG: ['marbleGn', 1.8, .3, .8], carpetN: ['carpet', .9, 1, 1, 0x3a4066], carpetT: ['carpet', .9, 1, 1, 0xa3968a], tatami: ['tatami', 3.6],
+  'm|walnut': ['walnut', 1.5], 'm|linen': ['linen', .7, 1, 1, 'c'], 'm|cream': ['boucle', .5, 1, 1, 'c'], 'm|green': ['boucle', .5, 1, 1, 'c'], 'm|rug': ['rug', .8, 1, 1, 'c'], 'm|ceil': ['plaster', 2.2, .25, 1, 'c'],
+};
+const KIND = { veneer: ['veneer', 1.4, .7, .9], boucle: ['boucle', .36, .85, 1], leather: ['leather', .8, .8, .9], linen: ['linen', .7, 1, 1], rug: ['rug', .8, 1.2, 1], plaster: ['plaster', 2.2, .35, 1] };
+const FLAT = { 'm|white': [.42, 0], 'm|dark': [.45, 0], 'm|pot': [.75, 0], 'm|leaf': [.5, 0], 'm|slab': [.7, 0], 'm|bronze': [.32, 1], 'm|bronzeD': [.42, 1] };
+const GLOW = { 'm|bulb': [0xffd9a8, 9], 'm|onyx': [0xffc084, 1.1], 'm|fire': [0xff7a30, 7] };
+
+let MODELS = {};   // 取り込んだ立体の素材の性質（1=金属と陰の画像あり 2=葉の切り抜き 4=両面）
+export function createReal({ renderer, scene, sky, tex, artMat }) {
+  const ktx = new KTX2Loader().setTranscoderPath(BASE + '../vendor/addons/libs/basis/').setWorkerLimit(2).detectSupport(renderer);
+  const gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const texes = new Map();   // 画像は階をまたいで使い回し、使わなくなったら片づける
+  const getTex = (n, srgb) => { let e = texes.get(n); if (!e) { e = { use: 0, p: ktx.loadAsync(`${BASE}tex/${n}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; }) }; texes.set(n, e); } e.use++; return e.p; };
+  const freeTex = (n) => { const e = texes.get(n); if (e && --e.use <= 0) { texes.delete(n); e.p.then(t => t.dispose(), () => {}); } };
+
+  // ── 光を混ぜて1枚にする（時刻かカーテンが動いたときだけ） ──
+  const mixCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mixU = Object.fromEntries(KEYS.flatMap(k => [[k, { value: null }], ['w_' + k, { value: new THREE.Color(0, 0, 0) }]]));
+  const mixM = new THREE.ShaderMaterial({ uniforms: mixU, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `varying vec2 v; ${KEYS.map(k => `uniform sampler2D ${k}; uniform vec3 w_${k};`).join('')} float n(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){ vec3 c = vec3(0.); vec3 t; ${KEYS.map(k => `t = texture2D(${k}, v).rgb; c += t * t * w_${k};`).join(' ')} gl_FragColor = vec4(sqrt(min(c / ${LMAX}., 1.)) + (n(gl_FragCoord.xy) - .5) / 255., 1.); }` });
+  const mixScene = new THREE.Scene(); mixScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mixM)); mixScene.children[0].frustumCulled = false;
+
+  // ── 素材 ──
+  const shared = { lm: { value: null }, boxA: { value: new THREE.Vector3(-10, 0, -7) }, boxB: { value: new THREE.Vector3(10, 2.9, 7) }, eye: { value: new THREE.Vector3() }, boxOn: { value: 0 } };
+  let env = null; const live = new Set();
+  function patch(m, lit) {
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { uLm: shared.lm, uBoxA: shared.boxA, uBoxB: shared.boxB, uEye: shared.eye, uBoxOn: shared.boxOn });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; ${lit ? 'attribute vec2 uv1; varying vec2 vLm;' : ''}`).replace('#include <project_vertex>', `#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz; ${lit ? 'vLm = uv1;' : ''}`);
+      let f = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform vec3 uBoxA, uBoxB, uEye; uniform float uBoxOn; ${lit ? 'varying vec2 vLm; uniform sampler2D uLm;' : ''}`);
+      // 部屋の映り込み：部屋の大きさに合わせて反射の向きを直す
+      f = f.replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );',
+        `if (uBoxOn > .5) { vec3 a = (uBoxB - vWP) / reflectVec, b = (uBoxA - vWP) / reflectVec, k = max(a, b); float d = max(min(min(k.x, k.y), k.z), 0.); reflectVec = normalize(vWP + reflectVec * d - uEye); }\n vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );`));
+      f = f.replace('#include <lights_fragment_maps>', lit ? '#if defined( RE_IndirectDiffuse )\n{ vec3 l = texture2D(uLm, vLm).rgb; irradiance = l * l * ' + LMAX + '. * PI; }\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') : THREE.ShaderChunk.lights_fragment_maps);
+      s.fragmentShader = f;
+    };
+    m.customProgramCacheKey = () => 'real' + (lit ? 1 : 0); return m;
+  }
+  const flakes = (m, name, scale, nk, rk) => {   // 画像を貼る。uv は 32m 分を 0〜1 に縮めてあるので戻す
+    const names = [`${name}_c`, `${name}_n`, `${name}_r`], r = 32 / scale; m.userData.tex = names; m.normalScale.set(nk, nk); m.roughness = rk;
+    return Promise.all(names.map((n, i) => getTex(n, i === 0))).then(([c, n, q]) => { for (const t of [c, n, q]) t.matrixAutoUpdate = true; m.map = c; m.normalMap = n; m.roughnessMap = q; m.userData.rep = r; m.needsUpdate = true; });
+  };
+  const uvScale = (geo, r) => { const a = geo.attributes.uv; if (!a) return; const b = new Float32Array(a.count * 2); for (let i = 0; i < a.count; i++) { b[i * 2] = (a.getX(i) - .5) * r; b[i * 2 + 1] = (a.getY(i) - .5) * r; } geo.setAttribute('uv', new THREE.BufferAttribute(b, 2)); };
+  function material(name, lit) {
+    const [kind, hex, ro, me] = name.split('|'), P = { envMap: env, envMapIntensity: 1 }; let m, wait = null, rep = 32;
+    if (GLOW[name]) { m = new THREE.MeshStandardMaterial({ color: 0x55483a, roughness: .5, emissive: GLOW[name][0], ...P }); m.userData.glow = GLOW[name][1]; }
+    else if (name === 'm|glass') m = new THREE.MeshPhysicalMaterial({ color: 0x9fb4b4, roughness: .02, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide, ...P });
+    else if (name === 'm|water') m = new THREE.MeshPhysicalMaterial({ color: 0x9fcad0, roughness: .03, transparent: true, opacity: .5, ...P });
+    else if (name === 'm|screen') m = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: .12, ...P });
+    else if (kind === 'mdl') { const fl = MODELS[hex] || 0; m = new THREE.MeshStandardMaterial({ ...P }); if (fl & 4) m.side = THREE.DoubleSide; if (fl & 2) { m.alphaTest = .42; m.alphaToCoverage = true; } wait = flakes(m, 'mdl_' + hex, 1, 1, 1).then(() => { if (fl & 1) { m.metalnessMap = m.aoMap = m.roughnessMap; m.metalness = 1; } m.needsUpdate = true; }); }
+    else if (kind === 'art') { m = new THREE.MeshStandardMaterial({ map: artMat(+hex).map, roughness: .85, ...P }); }
+    else if (LIB[name]) { const [t, sc, nk = 1, rk = 1, tint] = LIB[name], base = { 'm|linen': 0xcdbfa9, 'm|cream': 0xe6dccb, 'm|green': 0x2f5a47, 'm|rug': 0xbfb09a, 'm|ceil': 0xf6f2ea }[name]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set(tint === 'c' ? base : tint ?? 0xffffff); if (tint === 'c' || /^carpet/.test(name)) m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; }
+    else if (KIND[kind]) { const [t, sc, nk, rk] = KIND[kind]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set('#' + hex); if (kind === 'veneer') { const l = m.color.r * .21 + m.color.g * .72 + m.color.b * .07; m.color.lerp(new THREE.Color(l, l * .97, l * .9), .38); } m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; }
+    else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .3, metalness: 1, ...P });
+    else if (kind === 'lacquer') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .38, ...P });
+    else if (FLAT[name]) { const c = { 'm|white': 0xf2eee8, 'm|dark': 0x24201d, 'm|pot': 0x8a8178, 'm|leaf': 0x4c7a3c, 'm|slab': 0xd9cfc0, 'm|bronze': 0x8c5b36, 'm|bronzeD': 0x5a3a26 }[name]; m = new THREE.MeshStandardMaterial({ color: c, roughness: FLAT[name][0], metalness: FLAT[name][1], ...P }); }
+    else m = new THREE.MeshStandardMaterial({ color: '#' + (hex || 'cccccc'), roughness: +ro || .8, metalness: +me || 0, ...P });
+    if (/leaf|ceil/.test(name)) m.side = THREE.DoubleSide; m.name = name; patch(m, lit); live.add(m); return { m, wait, rep };
+  }
+
+  // ── 階を読む ──
+  async function load(f) {
+    const made = [], own = [], lms = {}; if (!Object.keys(MODELS).length) MODELS = await fetch(BASE + 'models.json').then(r => r.json());
+    const [g, meta] = await Promise.all([gltf.loadAsync(`${BASE}f${f}/room.glb`), fetch(`${BASE}f${f}/room.json`).then(r => r.json()), ...KEYS.map(k => img.loadAsync(`${BASE}f${f}/${k}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lms[k] = t; }))]);
+    const rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
+    const group = new THREE.Group(), ceil = new THREE.Group(), waits = []; group.add(ceil); const meshes = [];
+    g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+    for (const o of meshes) {
+      const name = o.material.name, lit = !!o.geometry.attributes.uv1, top = /ceil/.test(o.parent?.name + o.name), { m, wait, rep } = material(name, lit);
+      made.push(m); if (wait) waits.push(wait); uvScale(o.geometry, /^art/.test(name) ? 32 : rep); if (/^art/.test(name)) { const u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i)); }
+      const n = new THREE.Mesh(o.geometry, m); n.matrix.copy(o.matrixWorld); n.matrixAutoUpdate = false; n.name = name; const thin = /glass|water|bulb|fire|onyx/.test(name); n.castShadow = !thin; n.receiveShadow = !thin; if (/glass|water/.test(name)) n.renderOrder = 3; (top ? ceil : group).add(n); own.push(o.geometry); o.material.dispose();
+    }
+    const cur = new Curtain(meta.curtains), cm = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 1, transparent: true, envMap: env, envMapIntensity: .0 });
+    cm.onBeforeCompile = (s) => { s.uniforms.uIn = curtainIn; s.uniforms.uOut = curtainOut; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 inw; varying vec3 vInw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInw = normalMatrix * inw;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uIn, uOut; varying vec3 vInw;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if NUM_DIR_LIGHTS > 0\n{ float k = step(0., dot(vInw, directionalLights[0].direction) * dot(vInw, vViewPosition)); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k; }\n#endif').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.) normal = -normal;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIn + diffuseColor.rgb * uOut;').replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\nirradiance = vec3(0.);\n#endif'); };
+    waits.push(getTex('linen_c', true).then(t => { cm.map = t; cm.needsUpdate = true; })); cm.userData.tex = ['linen_c'];
+    const mesh = new THREE.Mesh(cur.geo, cm); mesh.receiveShadow = false; mesh.renderOrder = 2; mesh.frustumCulled = false; group.add(mesh); made.push(cm); own.push(cur.geo);
+    const rail = new THREE.Group(); { const rm = new THREE.MeshStandardMaterial({ color: 0xe9e4dc, roughness: .5 }); made.push(rm); for (const [s, a, b] of meta.curtains) { const h = s === 'S' || s === 'N', q = new THREE.BoxGeometry(h ? b - a : .05, .035, h ? .05 : b - a), r = new THREE.Mesh(q, rm); own.push(q); const c = (a + b) / 2, d = .17; r.position.set(h ? c : s === 'W' ? 10 - d : -10 + d, 2.8, h ? (s === 'S' ? 7 - d : -7 + d) : c); rail.add(r); } } group.add(rail);
+    await Promise.all(waits);
+    const it = { f, group, ceil, lamps: [], rooms: meta.rooms, segs: meta.segs, lms, rt, made, cur, curMat: cm, curMesh: mesh, rail, real: true };
+    ceil.visible = false; it.dispose = () => { for (const m of made) { live.delete(m); (m.userData.tex || []).forEach(freeTex); m.dispose(); } own.forEach(x => x.dispose()); Object.values(lms).forEach(t => { t.image.close?.(); t.dispose(); }); rt.dispose(); if (shared.lm.value === rt.texture) shared.lm.value = null; if (cap) { cap.dispose(); cap = null; } };
+    return it;
+  }
+  const curtainIn = { value: new THREE.Color() }, curtainOut = { value: new THREE.Color() };
+
+  // ── 光の強さを決めて混ぜる ──
+  // L = { el, az(建物から見た太陽の向き・+x が0), sunC, sunI, skyC, skyI, lamp }
+  function light(it, L, C) {
+    const T = TYPES[C.type], c = C.type === 'none' ? 0 : 1 - C.open, through = (t) => 1 - c + c * t, day = Math.max(0, L.sunI);
+    const hi = THREE.MathUtils.smoothstep(L.el, .2, .52), east = THREE.MathUtils.smoothstep(-Math.cos(L.az), -.25, .45), k = day * Math.PI / 3, bounce = (1 - c) + c * (T.direct * .8 + T.diffuse * .35);
+    // 建物の窓に日が当たる向きか（北からの日差しは無いので、南・東・西で割り振る）
+    const w = { sky: tmp(L.skyC, L.skyI * (through(T.diffuse))), sun_day: tmp(L.sunC, k * hi * bounce), sun_dusk: tmp(L.sunC, k * (1 - hi) * (1 - east) * bounce), sun_dawn: tmp(L.sunC, k * (1 - hi) * east * bounce), lamps: tmp(new THREE.Color(1, 1.08, 1.3), L.lamp) };
+    for (const q of KEYS) { mixU[q].value = it.lms[q]; mixU['w_' + q].value.copy(w[q]).multiplyScalar(LAYERS[q]); }
+    const old = renderer.getRenderTarget(), am = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(it.rt); renderer.render(mixScene, mixCam); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = am; renderer.shadowMap.needsUpdate = nu;
+    shared.lm.value = it.rt.texture;
+    for (const m of it.made) if (m.userData.glow) m.emissiveIntensity = m.userData.glow * (.02 + L.lamp * .6);
+    it.cur.shape(C.type === 'none' ? 1 : C.open); it.curMesh.visible = it.rail.visible = C.type !== 'none'; it.curMesh.castShadow = T.shadow; it.curMat.color.set(COLORS[C.color][1]).multiplyScalar(1 / .6 * .92); it.curMat.opacity = C.type === 'sheer' ? .66 : 1; it.curMat.transparent = C.type === 'sheer'; it.curMat.depthWrite = true;
+    curtainOut.value.copy(L.skyC).multiplyScalar(L.skyI * .55 * T.glow).add(tmp(L.sunC, day * .22 * T.glow)); curtainIn.value.copy(L.skyC).multiplyScalar(L.skyI * .1 * through(T.diffuse)).add(tmp(new THREE.Color(1, .8, .58), L.lamp * .16));
+    return 1 - c * (1 - (T.shadow ? 1 : T.direct));   // 日差しそのものの残り。影を落とす布は、影のほうで遮る
+  }
+  const tmp = (c, k) => c.clone().multiplyScalar(k);
+
+  // ── 部屋の映り込みと明るさ合わせ（部屋に入ったとき・光が変わったときに1回だけ撮る） ──
+  const pm = new THREE.PMREMGenerator(renderer); let cap = null; const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 900, crt), px = new Uint16Array(64 * 64 * 4);
+  function capture(pos, box) {
+    const ex = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cc.position.copy(pos); cc.updateMatrixWorld(); cc.update(renderer, scene); renderer.toneMapping = ex;
+    const old = cap; cap = pm.fromCubemap(crt.texture); env = cap.texture; if (old) old.dispose();
+    for (const m of live) { m.envMap = env; } shared.boxOn.value = box ? 1 : 0; if (box) { shared.boxA.value.copy(box.min); shared.boxB.value.copy(box.max); shared.eye.value.copy(pos); }
+    let s = 0, n = 0; for (const i of [0, 1, 4, 5, 3]) { try { renderer.readRenderTargetPixels(crt, 96, 96, 64, 64, px, i); } catch { return null; } for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { s += Math.log(Math.min(l, 4) + .004); n++; } } }
+    return n ? Math.exp(s / n) : null;
+  }
+  return { load, light, capture };
+}

@@ -8,13 +8,13 @@ export const PLANS = {
   3:  { name: '北欧', plan: 'south', ldk: '2LDK', A: -5.5, B: -2.5, L: 2.0, living: 'face', dining: 'round', bed: 'window', r4: 'work', bath: 'round',
         floor: 'ash', floorBed: 'ash', wall: 0xf3f1ea, accent: 0x9fb09a, sofa: 0xcfd3cb, sofa2: 0x8ca287, rug: 0xf0ebe0, cover: 0x9fb09a, front: 0xd9c3a2, island: 0xf2efe8, metal: 0x2e2e2c },
   4:  { name: 'インダストリアル', plan: 'wings', ldk: '2LDK', A: -4.9, B: -2.3, L: 1.6, living: 'corner', dining: 'rect', bed: 'left', r4: 'gym', bath: 'built',
-        floor: 'concrete', floorBed: 'woodD', wall: 0xb9b4ad, accent: 0x8c4f38, sofa: 0x7a4527, sofa2: 0x2c2a29, rug: 0x55504a, cover: 0x4b4d50, front: 0x2b2b2c, island: 0x6e6a65, metal: 0x1f1f20 },
+        floor: 'concrete', floorBed: 'woodD', wall: 0xb9b4ad, accent: 0x8c4f38, cloth: 'leather', sofa: 0x7a4527, sofa2: 0x2c2a29, rug: 0x55504a, cover: 0x4b4d50, front: 0x2b2b2c, island: 0x6e6a65, metal: 0x1f1f20 },
   5:  { name: '和モダン', plan: 'north', ldk: '2LDK', A: -5.2, B: -2.4, L: 2.8, living: 'tatami', dining: 'rect', bed: 'low', r4: 'washitsu', bath: 'hinoki',
         floor: 'wood', floorBed: 'wood', wall: 0xe9dfcb, accent: 0x6b7355, sofa: 0x44506a, sofa2: 0xa5432f, rug: 0xc8b88f, cover: 0x44506a, front: 0xa87d4f, island: 0x3b332c, metal: 0x2a2420 },
   6:  { name: '海辺', plan: 'east', ldk: '2LDK', A: -6.0, B: -3.0, L: 2.2, living: 'curve', dining: 'round', bed: 'window', r4: 'twin', bath: 'round',
         floor: 'white', floorBed: 'ash', wall: 0xf7f6f2, accent: 0x3f8391, sofa: 0xf4f0e6, sofa2: 0x3f8391, rug: 0xbfdadd, cover: 0x6fb0bb, front: 0xf6f4ee, island: 0x4b98a5, metal: 0xb89a6a },
   7:  { name: 'ライブラリー', plan: 'row', swap: 1, ldk: '2LDK', A: -5.0, B: -2.5, L: 2.4, living: 'library', dining: 'long', bed: 'left', r4: 'study', bath: 'oval',
-        floor: 'woodD', floorBed: 'woodD', wall: 0xd8cfbd, accent: 0x2d4a3c, sofa: 0x7c3f2a, sofa2: 0x2d4a3c, rug: 0x7e3b34, cover: 0x2d4a3c, front: 0x2d4a3c, island: 0xe8e0d0, metal: 0xa9853f },
+        floor: 'woodD', floorBed: 'woodD', wall: 0xd8cfbd, accent: 0x2d4a3c, cloth: 'leather', sofa: 0x7c3f2a, sofa2: 0x2d4a3c, rug: 0x7e3b34, cover: 0x2d4a3c, front: 0x2d4a3c, island: 0xe8e0d0, metal: 0xa9853f },
   8:  { name: 'シアター', plan: 'wings', swap: 1, ldk: '2LDK', A: -5.8, B: -2.6, L: 1.6, living: 'theater', dining: 'bar', bed: 'window', r4: 'bar', bath: 'built',
         floor: 'woodD', floorBed: 'carpetN', wall: 0x4b5068, accent: 0x20243a, sofa: 0x8c2f39, sofa2: 0x3c4260, rug: 0x2a2f49, cover: 0x3c4260, front: 0x23263a, island: 0x8d8fa0, metal: 0xb78b4a },
   9:  { name: '丸いリビング', plan: 'row', ldk: '2LDK', A: -5.5, B: -2.5, L: 2.0, living: 'ring', dining: 'rect', bed: 'left', r4: 'bedroom', bath: 'oval',
@@ -32,14 +32,17 @@ export const PLANS = {
 };
 const R4 = { kids: '子ども部屋', work: 'ワークルーム', gym: 'トレーニングルーム', washitsu: '和室', twin: 'ツイン寝室', study: '書斎', bar: 'ホームバー', bedroom: '寝室', atelier: 'アトリエ', studio: '音楽室', guest: 'ゲストルーム', closet: '衣装部屋', terrace: 'テラス・ジャグジー' };
 
-export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLOORS }) {
+// 赤み・黄みのある茶色は木目、それ以外は塗装として扱う
+const isWood = (c) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255; return r > g && g > b && r - b > 34 && r - b < 130 && r < 225; };
+// hq＝作り込んだ形の部品（制作のときだけ渡す）。渡さなければ今までどおりの形になる
+export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLOORS, hq = null }) {
   const PI = Math.PI, WT = .16;
   // ── 素材（同じものは使い回す） ──
   const cache = new Map();
-  const mat = (c, rough = .9, metal = 0) => {
+  const mat = (c, rough = .9, metal = 0, kind = 'paint') => {
     if (typeof c === 'string') return mats[c];
-    const k = `${c}|${rough}|${metal}`;
-    if (!cache.has(k)) cache.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal }));
+    const k = `${kind}|${c.toString(16).padStart(6, '0')}|${rough}|${metal}`;
+    if (!cache.has(k)) cache.set(k, new THREE.MeshStandardMaterial({ name: k, color: c, roughness: rough, metalness: metal }));
     return cache.get(k);
   };
   const weave = (base, line, seed) => { const r = rng(seed); return tex(256, (g, s) => { g.fillStyle = base; g.fillRect(0, 0, s, s); for (let i = 0; i < 5000; i++) { g.fillStyle = r() > .5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.06)'; g.fillRect(r() * s, r() * s, 3, 1.5); } if (line) { g.fillStyle = line; g.fillRect(0, 0, s, 7); g.fillRect(0, s / 2, s, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, 2, s); } }); };
@@ -50,12 +53,12 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     marbleB: () => [stoneTex('#1f2022', '#d8d8d8', 57, 2), .18], carpetN: () => [weave('#2c3150', null, 58), 1],
     carpetT: () => [weave('#8f8375', null, 59), 1], tatami: () => [weave('#b9b27c', '#3d4a35', 60), .95],
   };
-  const floorMat = (k) => { if (mats[k]) return mats[k]; const [map, rough] = FL[k](); return mats[k] = new THREE.MeshStandardMaterial({ map, roughness: rough }); };
+  const floorMat = (k) => { if (mats[k]) return mats[k]; const [map, rough] = FL[k](); return mats[k] = new THREE.MeshStandardMaterial({ name: k, map, roughness: rough }); };
   const artCache = new Map();
   function artMat(seed, cols) {
     if (!artCache.has(seed)) {
       const r = rng(seed * 97 + 5);
-      artCache.set(seed, new THREE.MeshStandardMaterial({ roughness: .9, map: tex(256, (g, s) => {
+      artCache.set(seed, new THREE.MeshStandardMaterial({ name: 'art|' + seed, roughness: .9, map: tex(256, (g, s) => {
         g.fillStyle = cols[0]; g.fillRect(0, 0, s, s);
         for (let i = 0; i < 7; i++) { g.fillStyle = cols[1 + (r() * (cols.length - 1) | 0)]; g.globalAlpha = .55 + r() * .45; g.beginPath(); if (r() > .5) g.arc(r() * s, r() * s, 18 + r() * 70, 0, r() > .5 ? PI : 7); else g.rect(r() * s * .8, r() * s * .8, 20 + r() * 110, 14 + r() * 120); g.fill(); }
         g.globalAlpha = 1;
@@ -66,9 +69,20 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
   const ART = ['#f1e8da', '#c4653f', '#2f4858', '#d9a23c', '#86a397', '#1f1f22'];
 
   // ── 形 ──
-  const box = (g, w, h, d, m, x, y, z, shadow = true) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o; };
+  const mirror = hq ? mat(0xf2f5f5, .03, 1, 'mirror') : null;
+  const isArt = (m) => !!hq && m.name.startsWith('art');
+  const raw = (g, w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); g.add(o); return o; };   // 壁など、継ぎ目を出したくない箱
+  const box = (g, w, h, d, m, x, y, z, shadow = true) => {
+    if (hq && m.userData.door && h > .25 && Math.min(w, d) > .25 && Math.max(w, d) > .9) {   // 大きな収納は、扉ごとに目地を入れる
+      const c = new THREE.Group(); c.position.set(x, y, z); g.add(c); const X = w >= d, L = X ? w : d, n = Math.max(2, Math.round(L / .6)), q = L / n;
+      raw(c, X ? w - .012 : w - .04, h - .012, X ? d - .04 : d - .012, M.dark, 0, .006, 0);
+      for (let i = 0; i < n; i++) { const o = new THREE.Mesh(hq.boxGeo(X ? q - .005 : w, h, X ? d : q - .005), m), t = (i - (n - 1) / 2) * q; o.position.set(X ? t : 0, h / 2, X ? 0 : t); c.add(o); }
+      return c;
+    }
+    if (hq) { const o = new THREE.Mesh(isArt(m) ? new THREE.BoxGeometry(w, h, d) : hq.boxGeo(w, h, d), m); o.position.set(x, y + h / 2, z); g.add(o); return o; } const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o; };
   // 角の丸い箱（布ものに使う）
   function soft(g, w, h, d, m, x, y, z, r = .09) {
+    if (hq) { const o = new THREE.Mesh(hq.softGeo(w, h, d, r), m); o.position.set(x, y + h / 2, z); g.add(o); return o; }
     const R = Math.min(r, w / 2, h / 2, d / 2) * .98, geo = new THREE.BoxGeometry(1, 1, 1, 5, 5, 5), p = geo.attributes.position, n = geo.attributes.normal, v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); const sx = Math.sign(v.x), sy = Math.sign(v.y), sz = Math.sign(v.z); v.normalize();
@@ -76,8 +90,8 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     }
     const o = new THREE.Mesh(geo, m); o.position.set(x, y + h / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o;
   }
-  const cyl = (g, r, h, m, x, y, z, seg = 28, r2 = r) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, h, seg), m); o.position.set(x, y + h / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-  const ball = (g, r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), m); o.position.set(x, y, z); g.add(o); return o; };
+  const cyl = (g, r, h, m, x, y, z, seg = 28, r2 = r) => { const o = new THREE.Mesh(hq ? hq.cylGeo(r, h, seg, r2) : new THREE.CylinderGeometry(r2, r, h, seg), m); o.position.set(x, y + h / 2, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const ball = (g, r, m, x, y, z) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, hq ? 28 : 16, hq ? 18 : 12), m); o.position.set(x, y, z); g.add(o); return o; };
   const grp = (g, x, z, rot = 0) => { const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot; g.add(c); return c; };
   function floorRect(g, x1, z1, x2, z2, m, y = .012) {
     const w = x2 - x1, d = z2 - z1, geo = new THREE.PlaneGeometry(w, d), uv = geo.attributes.uv;
@@ -85,36 +99,40 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     geo.rotateX(-PI / 2); const o = new THREE.Mesh(geo, m); o.position.set((x1 + x2) / 2, y, (z1 + z2) / 2); o.receiveShadow = true; g.add(o); return o;
   }
 
-  return function build(f) {
+  return Object.assign(function build(f) {
     const P = PLANS[f], L = P.L, ph = f === 14, root = new THREE.Group(), r = rng(f * 131);
     let g = root;   // いま家具を置いている先
-    const wallM = mat(P.wall), acc = mat(P.accent, .7), sofaM = mat(P.sofa, .95), sofa2 = mat(P.sofa2, .95), rugM = mat(P.rug, 1), cover = mat(P.cover, .95);
-    const front = mat(P.front, .5), island = mat(P.island, .35), metal = mat(P.metal, .4, .6), F1 = floorMat(P.floor), F2 = floorMat(P.floorBed);
+    const cloth = P.cloth || 'boucle', panel = (c) => typeof c === 'number' && isWood(c) ? 'veneer' : 'lacquer';
+    const wallM = mat(P.wall, .9, 0, 'plaster'), acc = mat(P.accent, .7, 0, isWood(P.accent) ? 'veneer' : 'plaster'), sofaM = mat(P.sofa, .95, 0, cloth), sofa2 = mat(P.sofa2, .95, 0, 'boucle'), rugM = mat(P.rug, 1, 0, 'rug'), cover = mat(P.cover, .95, 0, 'linen');
+    const front = mat(P.front, .5, 0, panel(P.front)), island = mat(P.island, .35, 0, panel(P.island)), metal = mat(P.metal, .4, .6, 'metal'); front.userData.door = true; const F1 = floorMat(P.floor), F2 = floorMat(P.floorBed);
     const segs = [];   // 小さな間取り図用に、壁の位置を控えておく
-    const wallSeg = (x1, z1, x2, z2, m = wallM) => { segs.push([x1, z1, x2, z2]); const hz = z1 === z2; box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
+    const wallSeg = (x1, z1, x2, z2, m = wallM) => { segs.push([x1, z1, x2, z2]); const hz = z1 === z2; if (hq) { const w = hz ? Math.abs(x2 - x1) : WT, d = hz ? WT : Math.abs(z2 - z1), x = (x1 + x2) / 2, z = (z1 + z2) / 2; raw(g, w, WH, d, m, x, 0, z); raw(g, w + (hz ? 0 : .024), .07, d + (hz ? .024 : 0), m.name.startsWith('plaster') ? M.white : m, x, 0, z); return; } box(g, hz ? Math.abs(x2 - x1) : WT, WH, hz ? WT : Math.abs(z2 - z1), m, (x1 + x2) / 2, 0, (z1 + z2) / 2); };
 
     // ── 家具 ──
-    const plant = (x, z, s = 1) => { cyl(g, .26 * s, .5 * s, M.pot, x, 0, z, 16, .32 * s); cyl(g, .04 * s, .6 * s, M.walnut, x, .5 * s, z, 6); for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry((.34 + r() * .16) * s, 1), M.leaf); const a = i * 1.7 + r(); l.position.set(x + Math.cos(a) * .2 * s, (1.05 + i * .2) * s, z + Math.sin(a) * .2 * s); l.castShadow = true; g.add(l); } };
-    const lamp = (x, z) => { cyl(g, .16, .03, metal, x, 0, z, 16); cyl(g, .018, 1.4, metal, x, 0, z, 6); ball(g, .17, M.bulb, x, 1.5, z); };
-    const pend = (x, z, y = 1.95, k = .13) => { cyl(g, .008, WH - y, metal, x, y, z, 5); ball(g, k, M.bulb, x, y, z); };
+    let plant = (x, z, s = 1) => { if (hq) { const o = new THREE.Mesh(hq.tubGeo(.2 * s, .42 * s, .025, 1.3), M.pot); o.position.set(x, 0, z); g.add(o); cyl(g, .22 * s, .02, M.dark, x, .36 * s, z, 24); for (const [a, b] of [[0, 0], [.05, .3], [-.04, -.25]]) { const t = new THREE.Mesh(hq.tubeGeo([[a * s, .36 * s, 0], [a * 1.6 * s, .8 * s, b * .1 * s], [a * .6 * s, 1.45 * s, b * .3 * s]], .013 * s), M.walnut); t.position.set(x, 0, z); g.add(t); } const l = new THREE.Mesh(hq.leaves(s, r), M.leaf); l.position.set(x, 0, z); g.add(l); return; } cyl(g, .26 * s, .5 * s, M.pot, x, 0, z, 16, .32 * s); cyl(g, .04 * s, .6 * s, M.walnut, x, .5 * s, z, 6); for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry((.34 + r() * .16) * s, 1), M.leaf); const a = i * 1.7 + r(); l.position.set(x + Math.cos(a) * .2 * s, (1.05 + i * .2) * s, z + Math.sin(a) * .2 * s); l.castShadow = true; g.add(l); } };
+    let lamp = (x, z) => { cyl(g, .16, .03, metal, x, 0, z, 16); cyl(g, .018, 1.4, metal, x, 0, z, 6); ball(g, .17, M.bulb, x, 1.5, z); };
+    let pend = (x, z, y = 1.95, k = .13) => { cyl(g, .008, WH - y, metal, x, y, z, 5); ball(g, k, M.bulb, x, y, z); };
     // ソファ：rot=0 で +z を向く
-    const sofa = (x, z, rot, len, m = sofaM, arms = true) => { const c = grp(g, x, z, rot), n = Math.max(1, Math.round(len / 1.05)), iw = arms ? len - .36 : len; soft(c, len, .3, .95, m, 0, .06, 0); soft(c, len, .74, .24, m, 0, .06, -.37); for (let i = 0; i < n; i++) soft(c, iw / n - .02, .18, .72, m, (i - (n - 1) / 2) * iw / n, .32, .1, .07); if (arms) for (const s of [-1, 1]) soft(c, .2, .56, .95, m, s * (len / 2 - .1), .06, 0); return c; };
-    const cushion = (x, y, z, m, rot = 0) => { const c = grp(g, x, z, rot); const o = soft(c, .46, .44, .16, m, 0, y, 0, .08); o.rotation.x = -.25; };
-    const arm = (x, z, rot, m = sofa2) => { const c = grp(g, x, z, rot); soft(c, .85, .36, .85, m, 0, .08, 0); soft(c, .85, .52, .2, m, 0, .36, -.33); for (const s of [-1, 1]) soft(c, .16, .28, .85, m, s * .35, .4, 0); };
-    const chair = (x, z, rot, m = M.linen) => { const c = grp(g, x, z, rot); soft(c, .46, .1, .46, m, 0, .4, 0, .04); soft(c, .46, .46, .08, m, 0, .48, -.2, .04); for (const a of [-1, 1]) for (const b of [-1, 1]) box(c, .035, .4, .035, metal, a * .19, 0, b * .19); };
-    const stool = (x, z) => { cyl(g, .19, .06, sofa2, x, .66, z, 18); cyl(g, .025, .66, metal, x, 0, z, 6); cyl(g, .16, .02, metal, x, 0, z, 16); };
-    const table = (x, z, w, d, h, m) => { box(g, w, .05, d, m, x, h - .05, z); for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, .05, h - .05, .05, metal, x + a * (w / 2 - .08), 0, z + b * (d / 2 - .08)); };
+    let sofa = (x, z, rot, len, m = sofaM, arms = true) => { const c = grp(g, x, z, rot), n = Math.max(1, Math.round(len / 1.05)), iw = arms ? len - .36 : len; soft(c, len, .3, .95, m, 0, .06, 0); soft(c, len, .74, .24, m, 0, .06, -.37); for (let i = 0; i < n; i++) soft(c, iw / n - .02, .18, .72, m, (i - (n - 1) / 2) * iw / n, .32, .1, .07); if (arms) for (const s of [-1, 1]) soft(c, .2, .56, .95, m, s * (len / 2 - .1), .06, 0); return c; };
+    let cushion = (x, y, z, m, rot = 0) => { const c = grp(g, x, z, rot); const o = soft(c, .46, .44, .16, m, 0, y, 0, .08); o.rotation.x = -.25; };
+    let arm = (x, z, rot, m = sofa2) => { const c = grp(g, x, z, rot); soft(c, .85, .36, .85, m, 0, .08, 0); soft(c, .85, .52, .2, m, 0, .36, -.33); for (const s of [-1, 1]) soft(c, .16, .28, .85, m, s * .35, .4, 0); };
+    let chair = (x, z, rot, m = M.linen) => { const c = grp(g, x, z, rot); soft(c, .46, .1, .46, m, 0, .4, 0, .04); soft(c, .46, .46, .08, m, 0, .48, -.2, .04); for (const a of [-1, 1]) for (const b of [-1, 1]) box(c, .035, .4, .035, metal, a * .19, 0, b * .19); };
+    let stool = (x, z) => { cyl(g, .19, .06, sofa2, x, .66, z, 18); cyl(g, .025, .66, metal, x, 0, z, 6); cyl(g, .16, .02, metal, x, 0, z, 16); };
+    let table = (x, z, w, d, h, m) => { box(g, w, .05, d, m, x, h - .05, z); for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, .05, h - .05, .05, metal, x + a * (w / 2 - .08), 0, z + b * (d / 2 - .08)); };
     const rug = (x, z, w, d, m = rugM) => { box(g, w, .02, d, m, x, .012, z, false); };
     const rugO = (x, z, k, m = rugM) => { cyl(g, k, .02, m, x, .012, z, 48).castShadow = false; };
     const art = (x, y, z, w, h, seed, rot = 0) => { const c = grp(g, x, z, rot); box(c, w + .06, h + .06, .04, metal, 0, y - .03, 0, false); box(c, w, h, .05, artMat(seed, ART), 0, y, .005, false); };
     // 本棚：rot=0 で +z を向く。本は幅と色をばらす
-    const shelf = (x, z, rot, w, h = 2.4, filled = .85) => { const c = grp(g, x, z, rot), rows = Math.round(h / .4), books = []; box(c, w, h, .04, front, 0, 0, -.15); for (const s of [-1, 1]) box(c, .04, h, .32, front, s * w / 2, 0, 0); for (let i = 0; i <= rows; i++) box(c, w, .03, .32, front, 0, i * (h - .03) / rows, 0); const cols = [0x8c3b2e, 0x2f4858, 0xd8c7a0, 0x5b6b4a, 0x3a3531, 0xb98a3e]; for (let i = 0; i < rows; i++) { let q = -w / 2 + .05; while (q < w / 2 - .22) { const bw = .1 + r() * .18; if (r() < filled) { const bh = .2 + r() * .1; books.push([bw, bh, q + bw / 2, i * (h - .03) / rows + .03 + bh / 2, cols[r() * 6 | 0]]); } q += bw + .015; } }
+    let shelf = (x, z, rot, w, h = 2.4, filled = .85) => { const c = grp(g, x, z, rot), rows = Math.round(h / .4), books = []; box(c, w, h, .04, front, 0, 0, -.15); for (const s of [-1, 1]) box(c, .04, h, .32, front, s * w / 2, 0, 0); for (let i = 0; i <= rows; i++) box(c, w, .03, .32, front, 0, i * (h - .03) / rows, 0); const cols = [0x8c3b2e, 0x2f4858, 0xd8c7a0, 0x5b6b4a, 0x3a3531, 0xb98a3e]; for (let i = 0; i < rows; i++) { let q = -w / 2 + .05; while (q < w / 2 - .22) { const bw = .1 + r() * .18; if (r() < filled) { const bh = .2 + r() * .1; books.push([bw, bh, q + bw / 2, i * (h - .03) / rows + .03 + bh / 2, cols[r() * 6 | 0]]); } q += bw + .015; } }
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, .2), mat(0xffffff), books.length), m4 = new THREE.Matrix4(), col = new THREE.Color(); books.forEach(([w1, h1, x1, y1, k], i) => { m4.makeScale(w1, h1, 1).setPosition(x1, y1, 0); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(k)); }); c.add(im); };
     const piano = (x, z, rot) => { const c = grp(g, x, z, rot), s = new THREE.Shape(); s.moveTo(-.75, 0); s.lineTo(.75, 0); s.lineTo(.75, .7); s.bezierCurveTo(.72, 1.2, .2, 1.1, .1, 1.7); s.bezierCurveTo(0, 2.1, -.75, 2.1, -.75, 1.6); s.lineTo(-.75, 0); const e = new THREE.ExtrudeGeometry(s, { depth: .28, bevelEnabled: false, curveSegments: 14 }); e.rotateX(PI / 2); const pm = mat(0x111113, .15, .2); const o = new THREE.Mesh(e, pm); o.position.y = .98; o.castShadow = true; c.add(o); box(c, 1.5, .1, .3, pm, 0, .66, -.14); box(c, 1.3, .03, .16, M.white, 0, .76, -.16, false); for (const [a, b] of [[-.6, .15], [.6, .15], [-.3, 1.6]]) cyl(c, .05, .7, pm, a, 0, b, 10); soft(c, .7, .12, .34, sofa2, 0, .4, -.75, .05); for (const a of [-.28, .28]) box(c, .04, .4, .28, pm, a, 0, -.75); };
     // ベッド：rot=0 で頭が -x 側の壁、足が +x へ伸びる
-    const bed = (x, z, rot, { w = 1.9, low = false, side = true, head = 'panel', m = cover } = {}) => { const c = grp(g, x, z, rot), y = low ? .1 : .28; box(c, 2.3, y, w + .16, low ? M.walnut : metal, 1.18, 0, 0); if (low) box(c, 2.7, .08, w + .9, M.walnut, 1.36, 0, 0); soft(c, 2.12, .28, w, M.white, 1.16, y, 0); soft(c, 1.3, .12, w + .06, m, 1.6, y + .22, 0, .05); if (head === 'glow') box(c, .1, 1.25, w + .6, M.onyx, 0, 0, 0, false); else if (head === 'panel') for (let i = 0; i < 4; i++) soft(c, .12, 1.15, (w + .5) / 4 - .02, acc, 0, 0, (i - 1.5) * (w + .5) / 4, .05); const np = w > 1.3 ? [-1, 1] : [0]; for (const s of np) { soft(c, .38, .16, .66, M.white, .42, y + .27, s * w * .24, .07); soft(c, .3, .15, .5, m, .68, y + .27, s * w * .24, .07); } if (side) for (const s of [-1, 1]) { box(c, .46, low ? .28 : .46, .46, front, .26, 0, s * (w / 2 + .42)); ball(c, .13, M.bulb, .26, low ? .46 : .64, s * (w / 2 + .42)); } };
+    let bed = (x, z, rot, { w = 1.9, low = false, side = true, head = 'panel', m = cover } = {}) => { const c = grp(g, x, z, rot), y = low ? .1 : .28; box(c, 2.3, y, w + .16, low ? M.walnut : metal, 1.18, 0, 0); if (low) box(c, 2.7, .08, w + .9, M.walnut, 1.36, 0, 0); soft(c, 2.12, .28, w, M.white, 1.16, y, 0); soft(c, 1.3, .12, w + .06, m, 1.6, y + .22, 0, .05); if (head === 'glow') box(c, .1, 1.25, w + .6, M.onyx, 0, 0, 0, false); else if (head === 'panel') for (let i = 0; i < 4; i++) soft(c, .12, 1.15, (w + .5) / 4 - .02, acc, 0, 0, (i - 1.5) * (w + .5) / 4, .05); const np = w > 1.3 ? [-1, 1] : [0]; for (const s of np) { soft(c, .38, .16, .66, M.white, .42, y + .27, s * w * .24, .07); soft(c, .3, .15, .5, m, .68, y + .27, s * w * .24, .07); } if (side) for (const s of [-1, 1]) { box(c, .46, low ? .28 : .46, .46, front, .26, 0, s * (w / 2 + .42)); ball(c, .13, M.bulb, .26, low ? .46 : .64, s * (w / 2 + .42)); } };
     const andon = (x, z) => { box(g, .3, .62, .3, M.bulb, x, .04, z, false); for (const a of [-1, 1]) for (const b of [-1, 1]) box(g, .025, .72, .025, M.walnut, x + a * .16, 0, z + b * .16); };
     const shoji = (x, z, rot, w) => { const c = grp(g, x, z, rot); box(c, w, 2.1, .03, mat(0xfbf7ec), 0, 0, 0, false); for (let i = 0; i <= w / .45; i++) box(c, .025, 2.1, .06, M.walnut, -w / 2 + i * .45, 0, 0, false); for (let i = 0; i <= 5; i++) box(c, w, .025, .06, M.walnut, 0, i * .415, 0, false); };
+
+    let deco = () => {}, cabinet = null;   // 小物は、作り込んだ部品があるときだけ置く
+    if (hq?.furnish) ({ plant, lamp, pend, sofa, cushion, arm, chair, stool, table, shelf, bed, deco, cabinet } = hq.furnish({ M, mat, grp, box, cyl, ball, r, f, P, sofaM, sofa2, cover, front, metal, acc, WH, G: () => g, old: { table } }));
 
     // ── 間取り ──
     // 部屋の中身は「入口側が z=0、窓側が z=d、x=0 が内壁」の手元の座標で書き、place で建物の中に置く
@@ -131,6 +149,10 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     const wall = (x1, z1, x2, z2, doors = [], m = wallM) => {
       const hz = z1 === z2; let a = hz ? x1 : z1; const end = hz ? x2 : z2;
       for (const [p, q] of [...doors, [end, end]]) { if (p - a > .01) hz ? wallSeg(a, z1, p, z1, m) : wallSeg(x1, a, x1, p, m); a = q; }
+      if (hq) for (const [p, q] of doors) {   // ドアの上の壁と、枠
+        const c = (p + q) / 2, w = q - p, H = 2.2, fr = metal, put = (u, h, t, y, m2, dt = WT) => hz ? raw(g, u, h, dt, m2, t, y, z1) : raw(g, dt, h, u, m2, x1, y, t);
+        put(w, WH - H, c, H, m); put(w, .035, c, H - .035, fr, WT + .03); for (const e of [p + .0175, q - .0175]) put(.035, H, e, 0, fr, WT + .03);
+      }
     };
     const S = [0, 1], N = [0, -1], E = [1, 0], Wd = [-1, 0], sw = !!P.swap;
     // 部屋の置き場所 { at: 内壁×入口側の角, X: 内壁から離れる向き, Z: 奥へ向かう向き, w, d, r:[x1,z1,x2,z2] }
@@ -191,12 +213,13 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     const camK = place(...kit, () => {
     box(g, 5.2, .9, .62, front, -3.1, 0, -6.6); box(g, 5.2, .05, .66, mats.stoneD, -3.1, .9, -6.6);
     if (f % 3 === 0) box(g, 5.2, .7, .36, front, -3.1, 1.6, -6.75); else if (f % 3 === 1) { for (const y of [1.5, 1.95]) box(g, 5.2, .05, .28, M.walnut, -3.1, y, -6.78); for (let i = 0; i < 12; i++) cyl(g, .05 + r() * .05, .12 + r() * .16, mat([0xf2eee6, P.accent, 0x9c8f7c][i % 3]), -5.4 + i * .42, 1.55, -6.78, 12); } else { box(g, 1.5, 2.3, .6, front, -5.0, 0, -6.55); box(g, .9, .12, .5, metal, -2.4, 1.75, -6.65); box(g, .3, WH - 1.87, .28, metal, -2.4, 1.87, -6.75); }
-    box(g, .7, .015, .45, M.screen, -2.4, .955, -6.6, false); cyl(g, .018, .32, metal, -3.9, .95, -6.75, 8);
+    box(g, .7, .015, .45, M.screen, -2.4, .955, -6.6, false); if (hq) { box(g, .74, .006, .42, metal, -3.9, .948, -6.58); box(g, .68, .004, .36, M.dark, -3.9, .953, -6.58); const q = new THREE.Mesh(hq.tubeGeo([[0, 0, 0], [0, .3, 0], [0, .38, .05], [0, .38, .17], [0, .3, .21]], .012), metal); q.position.set(-3.9, .95, -6.82); g.add(q); for (const s of [-.17, .17]) cyl(g, .1, .002, M.pot, -2.4 + s, .97, -6.6, 32); } else cyl(g, .018, .32, metal, -3.9, .95, -6.75, 8);
     const il = [2.8, 3.4, 2.3][f % 3], sn = [3, 4, 2][f % 3], ic = -3.1;
     if (f % 4 === 2) { const o = cyl(g, .62, .92, island, ic - .7, 0, -4.4, 32); o.scale.x = 1.1; cyl(g, .62, .92, island, ic + .7, 0, -4.4, 32); box(g, 1.4, .92, 1.24, island, ic, 0, -4.4); }
     else { box(g, il, .9, 1.1, island, ic, 0, -4.3); box(g, il + .15, .05, 1.22, P.island === 'stoneG' ? mats.stoneG : mat(P.island, .2), ic, .9, -4.3); }
     for (let i = 0; i < sn; i++) stool(ic + (i - (sn - 1) / 2) * .72, -3.4);
     for (let i = 0; i < (f % 2 ? 2 : 3); i++) pend(ic + (i - (f % 2 ? .5 : 1)) * .95, -4.3, 2.0, .12);
+    if (hq) { deco('kettle', -1.45, .95, -6.62); deco('board', -4.75, .95, -6.6); deco('potB', -2.24, .972, -6.62); deco('vase', -.85, .95, -6.65); deco('fruit', ic + (f % 2 ? .5 : -.55), .95, -4.25); deco(f % 2 ? 'succ' : 'small', ic - (f % 2 ? .7 : -.7), .95, -4.35); }
       return { ...kitCam, mx: -3.1, mz: -4.3 };
     });
 
@@ -206,13 +229,14 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     if (P.dining === 'round') { cyl(g, .85, .05, dt, dx, .7, dz, 40); cyl(g, .3, .7, metal, dx, 0, dz, 20, .08); for (let i = 0; i < 5; i++) { const a = i * 1.2566; chair(dx + Math.sin(a) * 1.2, dz + Math.cos(a) * 1.2, a + PI, sofa2); } pend(dx, dz, 1.85, .26); rugO(dx, dz, 1.7); }
     else if (P.dining === 'bar') { box(g, 3.4, 1.05, .5, front, dx, 0, dz - .5); box(g, 3.6, .05, .7, M.walnut, dx, 1.05, dz - .4); for (let i = 0; i < 4; i++) stool(dx - 1.2 + i * .8, dz + .4); for (let i = 0; i < 4; i++) pend(dx - 1.2 + i * .8, dz - .4, 2.0, .09); }
     else { const n = P.dining === 'long' ? 4 : 3, w = n * .92; box(g, w, .06, 1.1, dt, dx, .7, dz); for (const s of [-1, 1]) box(g, .1, .7, .8, f === 9 ? M.bronzeD : metal, dx + s * (w / 2 - .5), 0, dz); for (let i = 0; i < n; i++) { const x = dx + (i - (n - 1) / 2) * .9, m = f === 9 ? M.linen : i % 2 && f === 2 ? sofa2 : f === 13 ? sofa2 : M.linen; chair(x, dz + .85, PI, m); if (f === 2 && i === 0) { box(g, w - .4, .42, .36, M.walnut, dx, 0, dz - .85); } if (f !== 2) chair(x, dz - .85, 0, m); } for (let i = 0; i < 3; i++) pend(dx + (i - 1) * .7, dz); }
+    if (hq) { if (P.dining === 'bar') deco('fruit', dx - .8, 1.1, dz - .4); else { deco('fruit', dx, P.dining === 'round' ? .75 : .76, dz); if (P.dining !== 'round') { deco('vase', dx + .75, .76, dz); deco('tea', dx - .8, .76, dz + .1); } } }
     g = root;
     if (P.plan === 'row') box(g, 2.4, .8, .42, front, 8.4, 0, -6.55); if (P.plan === 'row' && f % 2 === 0) { cyl(g, .1, .34, sofa2, 7.8, .8, -6.55, 14, .05); cyl(g, .13, .2, M.white, 8.2, .8, -6.55, 14, .09); }
 
     // ── リビング（手元の座標は、壁が x=L、奥行きが z 0〜7） ──
     const camL = place(...[[L, 0], ...liv], () => {
     const cx = f === 9 ? 6.6 : (L + 10) / 2 + .5, cz = 3; let v1 = { vx: L + 1.3, vz: -1.2, yaw: 2.45 };
-    const tv = () => { box(g, .42, .5, 3.4, M.dark, L + .33, 0, 3.4); box(g, .05, 1.05, 1.9, M.screen, L + .13, 1.05, 3.4, false); };
+    const tv = () => { if (cabinet && f % 2 === 0) { cabinet(L + .4, 3.4, PI / 2); deco('vase', L + .4, .762, 2.35); deco('small', L + .4, .762, 4.4); } else { box(g, .42, .5, 3.4, M.dark, L + .33, 0, 3.4); if (hq) { deco('vase', L + .33, .5, 2.05); deco('small', L + .33, .5, 4.7); } } box(g, .05, 1.05, 1.9, M.screen, L + .13, 1.05, 3.4, false); };
     const arc = (rad, a0, a1, n, m) => { for (let i = 0; i < n; i++) { const a = a0 + i * (a1 - a0) / (n - 1), s = grp(g, cx + Math.sin(a) * rad, cz + Math.cos(a) * rad, a); soft(s, 1.02, .42, .84, m, 0, 0, 0, .1); soft(s, 1.02, .5, .24, m, 0, .34, .3, .1); } };
     switch (P.living) {
       case 'ring': rugO(cx, cz, 2.9); arc(2.05, -2.2, 2.2, 9, sofaM); cyl(g, .72, .34, mats.stoneD, cx, 0, cz, 32); cyl(g, .3, .06, M.fire, cx, .34, cz, 20).castShadow = false; sofa(5.6, -1.3, 0, 3, sofaM, false); arm(8.6, -1.2, -.9, sofaM); tv(); break;
@@ -230,6 +254,7 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
       case 'ushape': rug(cx, 3.2, 4.8, 4.8); sofa(cx, 5.3, PI, 3.2, sofaM, false); sofa(cx + 1.9, 3.3, -PI / 2, 2.8, sofaM, false); sofa(cx - 1.9, 3.3, PI / 2, 2.8, sofaM, false); box(g, 1.0, .32, 1.8, M.white, cx, 0, 3.0); box(g, .16, .05, 1.2, M.fire, cx, .32, 3.0, false); cushion(cx - .8, .5, 5.35, sofa2, PI); cushion(cx + 1.95, .5, 2.6, sofa2, -PI / 2); art(L + .12, 1.0, 3.3, 2.0, 1.2, 31, PI / 2); break;
       case 'grand': rug(cx, 3.0, 4.4, 5.0); sofa(cx - 1.7, 3.0, PI / 2, 3.8); sofa(cx + 1.7, 3.0, -PI / 2, 3.8); box(g, .8, .36, 2.6, mats.stoneD, cx, 0, 3.0); box(g, .2, .06, 2.0, M.fire, cx, .36, 3.0, false); piano(L + 12.6, -.1, PI / 2); arm(cx, 6.0, PI); cushion(cx - 1.75, .5, 1.9, sofa2, PI / 2); art(L + .12, 1.1, 3.0, 2.2, 1.2, 51, PI / 2); break;
     }
+    if (hq) for (const [k, x, y, z] of { ring: [['small', cx + .46, .34, cz + .22]], face: [['coffee', cx - .3, .34, cz], ['small', cx + .55, .44, cz + .2]], tatami: [['tea', cx, .56, cz]], curve: [['coffee', cx - .2, .3, cz + .1]], gallery: [['coffee', cx, .36, cz]], hotel: [['small', cx - .5, .34, 3.1], ['vase', cx + .5, .44, 3.4]], ushape: [['small', cx + .28, .32, 3.65]], grand: [['small', cx, .36, 4.15], ['vase', cx, .36, 1.85]] }[P.living] || []) deco(k, x, y, z);
     if (P.living === 'ring' || P.living === 'curve') lamp(9.2, .6);
       return { ...v1, mx: cx, mz: cz };
     });
@@ -249,17 +274,19 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     // ── 浴室 ──
     const camB = place([0, 0], bathS.at, bathS.X, bathS.Z, () => {
     const A = 0, B = bathS.w, D = bathS.d, bx = B / 2, vz = D < 6 ? 1.6 : 2.2, vl = D < 6 ? 2.0 : 2.4;
-    box(g, .56, .3, vl, front, A + .37, .5, vz); box(g, .6, .05, vl, mats.marble, A + .37, .8, vz); for (const z of f % 2 ? [vz] : [vz - .5, vz + .5]) cyl(g, .16, .12, f === 13 ? M.dark : M.white, A + .4, .85, z, 24, .22);
-    if (f % 3 === 1) for (const z of [vz - .55, vz + .55]) { const o = cyl(g, .36, .04, M.onyx, A + .12, 1.2, z, 32); o.rotation.z = PI / 2; o.position.y = 1.6; } else box(g, .05, .9, vl - .5, M.onyx, A + .12, 1.2, vz, false);
-    const wood5 = mat(0xc99c62, .6), tile = { 3: 0xa9b8a4, 4: 0x4a4644, 5: 0xb98a55, 6: 0x5aa0ad, 8: 0x2a2f49, 10: 0xd98a63, 11: 0x7a3346, 13: 0x2a2a2d }[f];
+    box(g, .56, .3, vl, front, A + .37, .5, vz); box(g, .6, .05, vl, mats.marble, A + .37, .8, vz); for (const z of f % 2 ? [vz] : [vz - .5, vz + .5]) if (hq) { const o = new THREE.Mesh(hq.tubGeo(.15, .12, .014, 1.4), f === 13 ? M.dark : M.white); o.position.set(A + .42, .85, z); g.add(o); const q = new THREE.Mesh(hq.tubeGeo([[0, 0, 0], [0, .24, 0], [.03, .28, 0], [.12, .28, 0], [.14, .24, 0]], .011), metal); q.position.set(A + .16, .85, z); g.add(q); } else cyl(g, .16, .12, f === 13 ? M.dark : M.white, A + .4, .85, z, 24, .22);
+    if (f % 3 === 1) for (const z of [vz - .55, vz + .55]) { const o = cyl(g, .36, .04, mirror || M.onyx, A + .12, 1.2, z, 32); o.rotation.z = PI / 2; o.position.y = 1.6; } else { box(g, .05, .9, vl - .5, mirror || M.onyx, A + .12, 1.2, vz, false); if (hq) box(g, .03, 1.0, vl - .4, M.onyx, A + .11, 1.15, vz, false); }
+    const wood5 = mat(0xc99c62, .6, 0, 'veneer'), tile = { 3: 0xa9b8a4, 4: 0x4a4644, 5: 0xb98a55, 6: 0x5aa0ad, 8: 0x2a2f49, 10: 0xd98a63, 11: 0x7a3346, 13: 0x2a2a2d }[f];
     if (tile) box(g, .03, WH, D - .2, mat(tile, .35), A + .095, 0, D / 2, false);                                  // 洗面側の壁
     if ({ 2: 1, 7: 1, 12: 1, 14: 1 }[f]) box(g, .03, WH, D - .2, mats[f === 12 ? 'marbleG' : f === 2 ? 'wood' : f === 7 ? 'marbleD' : 'stoneG'], B - .095, 0, D / 2, false);   // 反対側の壁
     const turn = f === 2 || f === 11;   // 浴槽を窓と平行に置く階
-    if (P.bath === 'oval') { const t = cyl(g, .5, .58, M.white, bx + .15, 0, D - 1.6, 32, .58); t.scale[turn ? 'x' : 'z'] = 1.7; const w = cyl(g, .5, .02, M.water, bx + .15, .57, D - 1.6, 32); w.scale[turn ? 'x' : 'z'] = 1.7; w.castShadow = false; }
+    if (hq && (P.bath === 'oval' || P.bath === 'round')) { const ov = P.bath === 'oval', R = ov ? .5 : .92, z = ov ? D - 1.6 : D - 1.3, x = ov ? bx + .15 : bx, t = new THREE.Mesh(hq.tubGeo(R, .58, .05, ov ? 1.16 : 1.06), P.bath === 'round' && f === 13 ? M.dark : M.white); t.position.set(x, 0, z); const w = cyl(g, R * .97, .012, M.water, x, .44, z, 48); if (ov) t.scale[turn ? 'x' : 'z'] = w.scale[turn ? 'x' : 'z'] = 1.7; g.add(t); const fx = Math.min(B - .2, x + (ov && turn ? 1.2 : R * 1.16 + .14)); const p = new THREE.Mesh(hq.tubeGeo([[0, 0, 0], [0, .8, 0], [-.04, .95, 0], [-.18, .97, 0], [-.24, .86, 0]], .016), metal); p.position.set(fx, 0, z); g.add(p); }
+    else if (P.bath === 'oval') { const t = cyl(g, .5, .58, M.white, bx + .15, 0, D - 1.6, 32, .58); t.scale[turn ? 'x' : 'z'] = 1.7; const w = cyl(g, .5, .02, M.water, bx + .15, .57, D - 1.6, 32); w.scale[turn ? 'x' : 'z'] = 1.7; w.castShadow = false; }
     else if (P.bath === 'round') { cyl(g, .95, .6, f === 13 ? M.dark : M.white, bx, 0, D - 1.3, 44, 1.02); cyl(g, .9, .02, M.water, bx, .59, D - 1.3, 44).castShadow = false; }
     else if (P.bath === 'hinoki') { box(g, 1.9, .66, 1.7, wood5, bx, 0, D - 1.3); box(g, 1.7, .02, 1.5, M.water, bx, .66, D - 1.3, false); for (let i = 0; i < 7; i++) box(g, .1, .05, 1.4, wood5, bx - .6 + i * .2, .02, D - 3.1); cyl(g, .16, .2, wood5, bx + .7, .06, D - 3.3, 18); }
     else { box(g, B - A - .16, .56, 1.7, mats.marbleG || floorMat('marbleG'), bx, 0, D - 1.0); box(g, B - A - .7, .02, 1.2, M.water, bx, .56, D - 1.0, false); box(g, 1.2, .2, .4, floorMat('marbleG'), bx, 0, D - 2.1); }
     if (P.bath !== 'hinoki') { box(g, .9, 2.1, .03, M.glass, B - .55, 0, 1.9, false); cyl(g, .13, .02, metal, B - .5, 2.1, 1.3, 20); }
+    if (hq) { deco('towel', A + .4, .85, f % 2 ? vz + .75 : vz); deco('succ', A + .32, .85, vz - vl / 2 + .14); if (P.bath !== 'built') deco('basket', B - .4, 0, D - 3.3); }
     plant(B - .4, D - 2.7, .55);
       return { vx: bx + .25, vz: .7, yaw: PI, mx: bx, mz: D - 2.4 };
     });
@@ -292,6 +319,10 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     const tx = small.r[2];   // 最上階はテラスの上だけ天井を開ける
     for (const [x1, z1, x2, z2] of ph ? [[-10, -7, 10, 0], [tx, 0, 10, 7]] : [[-10, -7, 10, 7]]) box(ceil, x2 - x1, .1, z2 - z1, M.ceil, (x1 + x2) / 2, WH, (z1 + z2) / 2);
     const mu = (x, z) => { if (ph && x < tx - .1 && z > .1) return; box(ceil, .06, WH, .06, metal, x, 0, z, false); };
+    if (hq) {   // 窓の上下の枠と、天井の埋め込み照明
+      const lx = ph ? tx : -10; for (const y of [.0, WH - .09]) { raw(ceil, 20, .09, .1, metal, 0, y, -7); raw(ceil, 10 - lx, .09, .1, metal, (10 + lx) / 2, y, 7); raw(ceil, .1, .09, 14, metal, 10, y, 0); raw(ceil, .1, .09, ph ? 7 : 14, metal, -10, y, ph ? -3.5 : 0); }
+      for (let x = -8.75; x < 10; x += 2.5) for (let z = -5.6; z < 7; z += 2.8) { if (ph && x < tx && z > 0) continue; if (segs.some(([a, b, c, d]) => x > Math.min(a, c) - .3 && x < Math.max(a, c) + .3 && z > Math.min(b, d) - .3 && z < Math.max(b, d) + .3)) continue; const o = cyl(ceil, .055, .012, metal, x, WH - .011, z, 24); const q = cyl(ceil, .04, .006, M.bulb, x, WH - .016, z, 20); o.name = q.name = 'down'; }
+    }
     for (let x = -10; x <= 10; x += 2.5) { mu(x, 7); mu(x, -7); } for (let z = -4.67; z < 6; z += 2.333) { mu(10, z); mu(-10, z); }
 
     // 灯りは全階7個でそろえる（数が変わると描き直しの準備で一瞬止まるため）
@@ -308,5 +339,5 @@ export function makeRooms({ THREE, M, mats, tex, woodTex, stoneTex, rng, WH, FLO
     ];
     if (cam6) rooms.push({ no: '06', name: R4[P.r6], sub: m2(area(extra)), ...cam6 });
     return { group: root, ceil, lamps, rooms, segs, dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } };
-  };
+  }, { artMat: (seed) => artMat(seed, ART) });
 }
