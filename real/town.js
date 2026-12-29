@@ -15,8 +15,8 @@ export function createTown({ rng, sky, land, base, renderer }) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         // 外壁の写真を、建物ごとに3種類から選んで貼る（1階ぶん＝約3.1m）。煉瓦の色は弱め、建物ごとの色を重ねる
         float side = step(abs(vBN.y), .5) * step(3., vH); vec2 q = vec2(abs(vBN.x) > .5 ? vB.z : vB.x, vB.y); float kind = fract(vS * 7.31), litW = 0., win = 0.; vec3 fc = vec3(.5);
-        vec2 a = q / vec2(21., 24.8) , b = q / 18.6; vec3 t0 = texture2D(uF0, vec2(a.x, -a.y)).rgb, t1 = texture2D(uF1, vec2(b.x, -b.y)).rgb, t2 = texture2D(uF2, vec2(b.x, -b.y)).rgb; vec2 cell, g;
-        if (kind < .3) { fc = t0; cell = vec2(a.x * 14., a.y * 8.); g = fract(cell); win = step(.07, g.x) * step(g.x, .95) * step(.12, g.y) * step(g.y, .9); } else { fc = kind < .68 ? t1 : t2; cell = vec2(b.x * 6. - .5, b.y * 6. + .5); g = fract(cell); win = step(.16, g.x) * step(g.x, .84) * step(.16, g.y) * step(g.y, .84); }
+        vec2 a = q / vec2(21., 24.8) , b = q / 18.6; vec2 ax = dFdx(a), ay = dFdy(a), bx = dFdx(b), by = dFdy(b), cell, g;
+        if (kind < .3) { fc = side > .5 ? textureGrad(uF0, vec2(a.x, -a.y), vec2(ax.x, -ax.y), vec2(ay.x, -ay.y)).rgb : vec3(.5); cell = vec2(a.x * 14., a.y * 8.); g = fract(cell); win = step(.07, g.x) * step(g.x, .95) * step(.12, g.y) * step(g.y, .9); } else { vec2 k = vec2(b.x, -b.y), kx = vec2(bx.x, -bx.y), ky = vec2(by.x, -by.y); if (side > .5) { if (kind < .68) fc = textureGrad(uF1, k, kx, ky).rgb; else fc = textureGrad(uF2, k, kx, ky).rgb; } cell = vec2(b.x * 6. - .5, b.y * 6. + .5); g = fract(cell); win = step(.16, g.x) * step(g.x, .84) * step(.16, g.y) * step(g.y, .84); }
         float lu = dot(fc, vec3(.3, .6, .1)); fc = mix(vec3(lu), fc, .4); vec2 fw = fwidth(cell); float soft = clamp(1.3 - max(fw.x, fw.y) * 1.6, 0., 1.); win = mix(.5, win, soft) * side;
         float spot = h2(floor(vB.xz * .8)) * .12, stain = h2(floor(vec2(q.x * 1.7, 0.))) * .06;
         vec3 roof = mix(vec3(.24, .245, .25), vec3(.33, .32, .3), fract(vS * 3.7)) * (.85 + spot * 2.); vec3 wall = mix(diffuseColor.rgb * .8, mix(fc * 1.7 * diffuseColor.rgb, fc * .9, win), uOn) * (.96 - stain);

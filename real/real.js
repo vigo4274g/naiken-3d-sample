@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Curtain, TYPES, COLORS } from './curtain.js?v=202612292338';
+import { Curtain, TYPES, COLORS } from './curtain.js?v=202612292355';
 const BASE = new URL('.', import.meta.url).href;
 const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
 // 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
@@ -19,7 +19,7 @@ const GLOW = { 'm|bulb': [0xffd9a8, 9], 'm|onyx': [0xffc084, 1.1], 'm|fire': [0x
 
 let MODELS = {};   // 取り込んだ立体の素材の性質（1=金属と陰の画像あり 2=葉の切り抜き 4=両面）
 export function createReal({ renderer, scene, sky, tex, artMat }) {
-  const ktx = new KTX2Loader().setTranscoderPath(BASE + '../vendor/addons/libs/basis/').setWorkerLimit(2).detectSupport(renderer);
+  const ktx = new KTX2Loader().setTranscoderPath(BASE + '../vendor/addons/libs/basis/').setWorkerLimit(3).detectSupport(renderer);
   const gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const texes = new Map();   // 画像は階をまたいで使い回し、使わなくなったら片づける
   const getTex = (n, srgb) => { let e = texes.get(n); if (!e) { e = { use: 0, p: ktx.loadAsync(`${BASE}tex/${n}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; }) }; texes.set(n, e); } e.use++; return e.p; };
@@ -43,6 +43,7 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
       // 部屋の映り込み：部屋の大きさに合わせて反射の向きを直す
       f = f.replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );',
         `if (uBoxOn > .5) { vec3 a = (uBoxB - vWP) / reflectVec, b = (uBoxA - vWP) / reflectVec, k = max(a, b); float d = max(min(min(k.x, k.y), k.z), 0.); reflectVec = normalize(vWP + reflectVec * d - uEye); }\n vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );`));
+      f = f.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap', '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0. ) ? getShadow( directionalShadowMap'));
       f = f.replace('#include <lights_fragment_maps>', lit ? '#if defined( RE_IndirectDiffuse )\n{ vec3 l = texture2D(uLm, vLm).rgb; irradiance = l * l * ' + LMAX + '. * PI; }\n#endif\n' + THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') : THREE.ShaderChunk.lights_fragment_maps);
       s.fragmentShader = f;
     };
@@ -74,13 +75,14 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
   async function load(f) {
     const made = [], own = [], lms = {}; if (!Object.keys(MODELS).length) MODELS = await fetch(BASE + 'models.json').then(r => r.json());
     const [g, meta] = await Promise.all([gltf.loadAsync(`${BASE}f${f}/room.glb`), fetch(`${BASE}f${f}/room.json`).then(r => r.json()), ...KEYS.map(k => img.loadAsync(`${BASE}f${f}/${k}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lms[k] = t; }))]);
+    const vis = await fetch(`${BASE}f${f}/vis.bin`).then(r => r.ok ? r.arrayBuffer() : null, () => null);
     const rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
-    const group = new THREE.Group(), ceil = new THREE.Group(), waits = []; group.add(ceil); const meshes = [];
+    const group = new THREE.Group(), ceil = new THREE.Group(), waits = []; group.add(ceil); const meshes = [], parts = [];
     g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
     for (const o of meshes) {
       const name = o.material.name, lit = !!o.geometry.attributes.uv1, top = /ceil/.test(o.parent?.name + o.name), { m, wait, rep } = material(name, lit);
       made.push(m); if (wait) waits.push(wait); uvScale(o.geometry, /^art/.test(name) ? 32 : rep); if (/^art/.test(name)) { const u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, 1 - u.getY(i)); }
-      const n = new THREE.Mesh(o.geometry, m); n.matrix.copy(o.matrixWorld); n.matrixAutoUpdate = false; n.name = name; const thin = /glass|water|bulb|fire|onyx/.test(name); n.castShadow = !thin; n.receiveShadow = !thin; if (/glass|water/.test(name)) n.renderOrder = 3; (top ? ceil : group).add(n); own.push(o.geometry); o.material.dispose();
+      const n = new THREE.Mesh(o.geometry, m); n.matrix.copy(o.matrixWorld); n.matrixAutoUpdate = false; n.name = name; const thin = /glass|water|bulb|fire|onyx/.test(name); n.castShadow = !thin; n.receiveShadow = !thin; if (/glass|water/.test(name)) n.renderOrder = 3; (top ? ceil : group).add(n); own.push(o.geometry); parts.push(n); o.material.dispose();
     }
     const cur = new Curtain(meta.curtains), cm = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, roughness: 1, transparent: true, envMap: env, envMapIntensity: .0 });
     cm.onBeforeCompile = (s) => { s.uniforms.uIn = curtainIn; s.uniforms.uOut = curtainOut; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 inw; varying vec3 vInw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInw = normalMatrix * inw;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uIn, uOut; varying vec3 vInw;').replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if NUM_DIR_LIGHTS > 0\n{ float k = step(0., dot(vInw, directionalLights[0].direction) * dot(vInw, vViewPosition)); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= k; }\n#endif').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (dot(normal, vViewPosition) < 0.) normal = -normal;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIn + diffuseColor.rgb * uOut;').replace('#include <lights_fragment_maps>', '#if defined( RE_IndirectDiffuse )\nirradiance = vec3(0.);\n#endif'); };
@@ -89,7 +91,19 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     const rail = new THREE.Group(); { const rm = new THREE.MeshStandardMaterial({ color: 0xe9e4dc, roughness: .5 }); made.push(rm); for (const [s, a, b] of meta.curtains) { const h = s === 'S' || s === 'N', q = new THREE.BoxGeometry(h ? b - a : .05, .035, h ? .05 : b - a), r = new THREE.Mesh(q, rm); own.push(q); const c = (a + b) / 2, d = .17; r.position.set(h ? c : s === 'W' ? 10 - d : -10 + d, 2.8, h ? (s === 'S' ? 7 - d : -7 + d) : c); rail.add(r); } } group.add(rail);
     await Promise.all(waits);
     const it = { f, group, ceil, lamps: [], rooms: meta.rooms, segs: meta.segs, lms, rt, made, cur, curMat: cm, curMesh: mesh, rail, real: true };
-    ceil.visible = false; it.dispose = () => { for (const m of made) { live.delete(m); (m.userData.tex || []).forEach(freeTex); m.dispose(); } own.forEach(x => x.dispose()); Object.values(lms).forEach(t => { t.image.close?.(); t.dispose(); }); rt.dispose(); if (shared.lm.value === rt.texture) shared.lm.value = null; if (cap) { cap.dispose(); cap = null; } };
+    // 部屋ごとに「立ち位置から見える所」だけを描く（tools/vis.cjs で調べた一覧。32三角形ごとに1ビット）
+    const full = parts.map(m => m.geometry), clus = full.map(g => Math.ceil(g.index.count / 96)), total = clus.reduce((a, b) => a + b, 0), stride = Math.ceil(total / 8), cut = new Map(), v = new THREE.Vector3(); it.parts = parts;
+    const cutFor = (room) => {
+      const bits = new Uint8Array(vis, room * stride, stride), out = []; let c0 = 0;
+      parts.forEach((m, k) => {
+        const g = full[k], src = g.index.array, keep = []; for (let c = 0; c < clus[k]; c++) { const b = c0 + c; if (bits[b >> 3] >> (b & 7) & 1) keep.push(c); } c0 += clus[k]; if (!keep.length) return out.push(null);
+        const idx = new src.constructor(keep.reduce((a, c) => a + Math.min(96, src.length - c * 96), 0)), box = new THREE.Box3(), p = g.attributes.position; let o = 0; for (const c of keep) { const s = src.subarray(c * 96, c * 96 + 96); idx.set(s, o); o += s.length; }
+        for (let i = 0; i < idx.length; i++) box.expandByPoint(v.fromBufferAttribute(p, idx[i])); const n = new THREE.BufferGeometry(); for (const a in g.attributes) n.setAttribute(a, g.attributes[a]); n.setIndex(new THREE.BufferAttribute(idx, 1)); n.boundingBox = box; n.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); out.push(n);
+      }); return out;
+    };
+    it.show = (room) => { const l = room == null || !vis || vis.byteLength < (room + 1) * stride ? null : cut.get(room) || cut.set(room, cutFor(room)).get(room); parts.forEach((m, k) => { m.geometry = l ? l[k] || full[k] : full[k]; m.visible = !l || !!l[k]; }); };
+    // 先に1回ずつ用意しておく（見回した瞬間に止まらないように）
+    ceil.visible = false; it.dispose = () => { cut.forEach(l => l.forEach(g => g?.dispose())); for (const m of made) { live.delete(m); (m.userData.tex || []).forEach(freeTex); m.dispose(); } own.forEach(x => x.dispose()); Object.values(lms).forEach(t => { t.image.close?.(); t.dispose(); }); rt.dispose(); if (shared.lm.value === rt.texture) shared.lm.value = null; };
     return it;
   }
   const curtainIn = { value: new THREE.Color() }, curtainOut = { value: new THREE.Color() };
@@ -114,11 +128,23 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
   // ── 部屋の映り込みと明るさ合わせ（部屋に入ったとき・光が変わったときに1回だけ撮る） ──
   const pm = new THREE.PMREMGenerator(renderer); let cap = null; const crt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 900, crt), px = new Uint16Array(64 * 64 * 4);
   function capture(pos, box) {
-    const ex = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cc.position.copy(pos); cc.updateMatrixWorld(); cc.update(renderer, scene); renderer.toneMapping = ex;
+    begin(pos); for (let i = 0; i < 6; i++) face(i); return finish(pos, box);
+  }
+  cap = pm.fromCubemap(crt.texture); env = cap.texture;   // 最初から仮の映り込みを入れておく（あとから足すと、描き方の部品が全部作り直しになる）
+  // 描き方の部品と画像を、画面に出す前に裏で用意する
+  async function prepare(it, cam, ok) {
+    const next = () => new Promise(r => requestAnimationFrame(r)), late = (p) => Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
+    const both = () => { const l = [it.group, scene].map(o => renderer.compileAsync(o, cam, scene)); const ex = renderer.toneMapping, old = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(crt, 0); l.push(...[it.group, scene].map(o => renderer.compileAsync(o, cam, scene))); renderer.setRenderTarget(old); renderer.toneMapping = ex; return Promise.all(l); };
+    await late(both()); const T = new Set(); for (const m of it.made) for (const q of ['map', 'normalMap', 'roughnessMap']) if (m[q]) T.add(m[q]); for (const q of KEYS) T.add(it.lms[q]);
+    let i = 0; for (const t of T) { if (!ok()) return; renderer.initTexture(t); if (++i % 4 === 0) await next(); }
+  }
+  function begin(pos) { cc.position.copy(pos); cc.updateMatrixWorld(); if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); } cc.updateMatrixWorld(true); }
+  function face(i) { const ex = renderer.toneMapping, old = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(crt, i); renderer.render(scene, cc.children[i]); renderer.setRenderTarget(old); renderer.toneMapping = ex; }
+  function finish(pos, box) {
     const old = cap; cap = pm.fromCubemap(crt.texture); env = cap.texture; if (old) old.dispose();
     for (const m of live) { m.envMap = env; } shared.boxOn.value = box ? 1 : 0; if (box) { shared.boxA.value.copy(box.min); shared.boxB.value.copy(box.max); shared.eye.value.copy(pos); }
     let s = 0, n = 0; for (const i of [0, 1, 4, 5, 3]) { try { renderer.readRenderTargetPixels(crt, 96, 96, 64, 64, px, i); } catch { return null; } for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { s += Math.log(Math.min(l, 4) + .004); n++; } } }
     return n ? Math.exp(s / n) : null;
   }
-  return { load, light, capture };
+  return { load, light, capture, begin, face, finish, prepare };
 }
