@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300011';
+import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300029';
 const BASE = new URL('.', import.meta.url).href;
 const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
 // 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
@@ -116,6 +116,8 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     // 建物の窓に日が当たる向きか（北からの日差しは無いので、南・東・西で割り振る）
     const w = { sky: tmp(L.skyC, L.skyI * (through(T.diffuse))), sun_day: tmp(L.sunC, k * hi * bounce), sun_dusk: tmp(L.sunC, k * (1 - hi) * (1 - east) * bounce), sun_dawn: tmp(L.sunC, k * (1 - hi) * east * bounce), lamps: tmp(new THREE.Color(1, 1.08, 1.3), L.lamp) };
     for (const q of KEYS) { mixU[q].value = it.lms[q]; mixU['w_' + q].value.copy(w[q]).multiplyScalar(LAYERS[q]); }
+    if (!it.mean) { const cv = document.createElement('canvas'); cv.width = cv.height = 32; const x = cv.getContext('2d', { willReadFrequently: true }); it.mean = {}; for (const q of KEYS) { x.clearRect(0, 0, 32, 32); x.drawImage(it.lms[q].image, 0, 0, 32, 32); const d = x.getImageData(0, 0, 32, 32).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 4) { const l = .21 * d[i] * d[i] + .72 * d[i + 1] * d[i + 1] + .07 * d[i + 2] * d[i + 2]; if (l > 1) { s += l / 65025; n++; } } it.mean[q] = n ? s / n : 0; } }
+    it.energy = .004 + .05 * L.skyI * through(T.diffuse) + KEYS.reduce((a, q) => a + it.mean[q] * LAYERS[q] * (.21 * w[q].r + .72 * w[q].g + .07 * w[q].b), 0);   // 部屋全体の明るさの見積もり（時刻を動かしている間の明るさ合わせに使う）
     const old = renderer.getRenderTarget(), am = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(it.rt); renderer.render(mixScene, mixCam); renderer.setRenderTarget(old); renderer.shadowMap.autoUpdate = am; renderer.shadowMap.needsUpdate = nu;
     shared.lm.value = it.rt.texture;
     for (const m of it.made) if (m.userData.glow) m.emissiveIntensity = m.userData.glow * (.02 + L.lamp * .6);
@@ -140,11 +142,16 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
   }
   function begin(pos) { cc.position.copy(pos); cc.updateMatrixWorld(); if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); } cc.updateMatrixWorld(true); }
   function face(i) { const ex = renderer.toneMapping, old = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(crt, i); renderer.render(scene, cc.children[i]); renderer.setRenderTarget(old); renderer.toneMapping = ex; }
-  function finish(pos, box) {
-    const old = cap; cap = pm.fromCubemap(crt.texture); env = cap.texture; if (old) old.dispose();
+  function dim(k) { for (const m of live) if (m.envMapIntensity > 0) m.envMapIntensity = k; }   // 映り込みの明るさだけを、先に合わせる
+  const FACES = [0, 1, 4, 5, 3], SX = 64 * 64 * 4, pxs = FACES.map(() => new Uint16Array(SX));
+  const logSum = (px, o) => { for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { o.s += Math.log(Math.min(l, 4) + .004); o.n++; } } };
+  async function measure() { const o = { s: 0, n: 0 }; try { await Promise.all(FACES.map((f, k) => renderer.readRenderTargetPixelsAsync(crt, 96, 96, 64, 64, pxs[k], f))); } catch { return null; } pxs.forEach(p => logSum(p, o)); return o.n ? Math.exp(o.s / o.n) : null; }
+  function finish(pos, box, later) {
+    cap = pm.fromCubemap(crt.texture, cap); env = cap.texture; dim(1);
     for (const m of live) { m.envMap = env; } shared.boxOn.value = box ? 1 : 0; if (box) { shared.boxA.value.copy(box.min); shared.boxB.value.copy(box.max); shared.eye.value.copy(pos); }
+    if (later) return measure();
     let s = 0, n = 0; for (const i of [0, 1, 4, 5, 3]) { try { renderer.readRenderTargetPixels(crt, 96, 96, 64, 64, px, i); } catch { return null; } for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { s += Math.log(Math.min(l, 4) + .004); n++; } } }
     return n ? Math.exp(s / n) : null;
   }
-  return { load, light, capture, begin, face, finish, prepare, cloth: (k) => renderer.initTexture(cloth(k)) };
+  return { load, light, capture, begin, face, finish, dim, prepare, cloth: (k) => renderer.initTexture(cloth(k)) };
 }
