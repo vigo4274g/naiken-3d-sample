@@ -2,8 +2,8 @@
 // 写真・外部モデルは使わず、建物も家具もすべてコードで組み立てている。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PLANS, makeRooms } from './rooms.js?v=202612300908';
-import { sunAt, SEASONS } from './real/sun.js?v=202612300908';
+import { PLANS, makeRooms } from './rooms.js?v=202612301006';
+import { sunAt, SEASONS } from './real/sun.js?v=202612301006';
 
 const $ = (s) => document.querySelector(s);
 // 開発中の実写に近い表示。URLに ?real=1 を付けたときだけ動く（付けなければ今までどおり）
@@ -655,19 +655,23 @@ function frame(now) {
 const READY = [2,3,4,5,6,7,8,9,10,11,12,13,14];
 let real$ = null, seq = 0, capAt = 0;
 let firstDone; const first = PLANS[QS.get('f')] ? new Promise(r => { firstDone = r; setTimeout(r, 12000); }) : null;   // 階を直接開くリンクでは、街の外壁の写真より部屋を先に読む
-function loadTown() { return RL.townP ||= import('./real/town.js?v=202612300908').then(m => { RL.town = m.createTown({ after: first, dirty: () => { RL.dirty = Math.max(RL.dirty, 2); }, renderer, rng, sky, land, base: new URL('./real/', import.meta.url).href }); applyTime(state.t); }); }
+function loadTown() { return RL.townP ||= import('./real/town.js?v=202612301006').then(m => { RL.town = m.createTown({ after: first, dirty: () => { RL.dirty = Math.max(RL.dirty, 2); }, renderer, rng, sky, land, base: new URL('./real/', import.meta.url).href }); applyTime(state.t); }); }
 function realLoad(f) {
   const id = ++seq, t0 = performance.now(); if (READY && !READY.includes(f)) { $('#realState').textContent = `細かい表示は${READY.join('・')}階だけ。ほかは準備中`; return; }
   window.__grab?.(f); $('#realState').textContent = '細かい表示を読み込み中…';
-  real$ ||= import('./real/real.js?v=202612300908').then(m => RL.api = m.createReal({ renderer, scene, artMat: buildInterior.artMat }));
+  real$ ||= import('./real/real.js?v=202612301006').then(m => RL.api = m.createReal({ renderer, scene, artMat: buildInterior.artMat }));
   const town = loadTown();
-  real$.then(api => api.load(f)).then(async it => { await town; if (id === seq) await RL.api.prepare(it, rcam, () => id === seq); return it; }).then(it => {
+  real$.then(api => api.load(f, rcam, RL)).then(async it => { await town; return it; }).then(it => {
     if (id !== seq || state.floor !== f || !interior) return it.dispose();   // 読んでいる間に別の階へ移った
     const old = interior; scene.remove(old.group); old.dispose();
     interior = { ...it, rooms: old.rooms, segs: old.segs, lamps: [] }; it.group.position.y = FLOOR_Y(f); it.ceil.visible = state.mode === 'room'; scene.add(it.group);
-    RL.on = true; RL.full = 0; RL.loadMs = performance.now() - t0; $('#realState').textContent = ''; applyTime(state.t); flushLight(); RL.E0 = RL.E; it.show(null); if (state.mode === 'room') realEnter(false); else { aimExp(RL.lum); RL.exp = RL.expTo; capStep = -1; capAt = 1; } warmUp(id);
-    // 部屋は平均の色で先に出し、模様の画像は届いた順に差し替える。全部そろったら映り込みと明るさを撮り直す
-    const cur = () => id === seq && interior && interior.parts === it.parts; it.stream(cur, () => { RL.dirty = Math.max(RL.dirty, 2); firstDone?.(); }).then(() => { firstDone?.(); if (cur()) { RL.full = f; if (!RL.hold && capStep < 0) capAt = 1; } });
+    RL.on = true; RL.ready = false; RL.full = 0; RL.loadMs = performance.now() - t0; $('#realState').textContent = ''; applyTime(state.t); flushLight(); RL.E0 = RL.E; it.show(null); if (state.mode === 'room') realEnter(false); else { aimExp(RL.lum); RL.exp = RL.expTo; capStep = -1; capAt = 1; }
+    // 大きな形を平均の色で先に出し、残りの光→小物→模様の画像の順に、止まらないように足していく
+    const cur = () => id === seq && interior && interior.parts === it.parts, soft = (p) => p.catch(e => console.error(e)), again = () => { if (cur() && !RL.hold && capStep < 0) capAt = 1; }, dirty = () => { RL.dirty = Math.max(RL.dirty, 2); };
+    (async () => {
+      const more = soft(it.lights(cur).then(() => { if (cur()) applyTime(state.t); })); await soft(it.cube()); if (!cur()) return; RL.ready = true; await soft(it.precut(cur)); await more;
+      await soft(it.rest(cur)); if (cur()) { shadowDue = true; dirty(); again(); } await soft(it.stream(cur, () => { dirty(); firstDone?.(); })); if (cur()) { RL.full = f; again(); warmUp(id); }
+    })().finally(() => firstDone?.());
   }).catch(e => { console.error(e); firstDone?.(); if (id === seq) $('#realState').textContent = '細かい表示を読み込めませんでした。簡易表示のままです。'; });
 }
 let wasLift = false, lightDue = null, shadowAt = 0, shadowDue = false, capStep = -1, capP = null;
@@ -748,12 +752,13 @@ if (REAL && matchMedia('(pointer: coarse)').matches && Q.steps.length > 3) { Q.i
 function realFrame(now) {
   const room = state.mode === 'room'; const lifting = floors.some(r => r.lift !== r.to); renderer.shadowMap.autoUpdate = !RL.on && (!room || lifting); if (RL.on && (lifting || wasLift)) shadowDue = true; wasLift = lifting;   // 新しい表示の影は必ず castShadows で描く（見える所だけの形で描くと影が欠ける）
   const dt = Math.min(.05, (now - (RL.at || now)) / 1000); RL.at = now; if (RL.on) easeLight(dt);
+  if (RL.hold && !RL.ready) { RL.hold = performance.now() + 400; return; }   // 描き方の用意が終わるまで待つ（止めずに待つ）
   if (RL.hold) {   // 部屋の絵を用意している間。影→映り込みを1コマに数面ずつ→仕上げ
     if (lightDue != null) { flushLight(); capAt = 1; } if (shadowDue) { shadowDue = false; castShadows(room); }
     if (capAt || capStep >= 0) { capTick(); for (let i = 0; i < 3 && capStep >= 0 && capStep < 6; i++) capTick(); } else if (performance.now() > RL.hold) reveal();
     Q.prev = 0; return;
   }
-  if (capAt && now > capAt || capStep >= 0) capTick(); if (RL.on && lightDue != null) flushLight();
+  if (RL.ready && (capAt && now > capAt || capStep >= 0)) capTick(); if (RL.on && lightDue != null) flushLight();
   if (Math.abs(RL.expTo - RL.exp) > .004) { RL.exp += (RL.expTo - RL.exp) * (1 - Math.exp(-dt * 6)); RL.dirty = Math.max(RL.dirty, 1); } if (RL.on) renderer.toneMappingExposure = RL.exp;
   const c = activeCam, moving = !!fly || shift !== shiftTo || floors.some(r => r.lift !== r.to), key = `${c.position.toArray().map(x => x.toFixed(4))}|${c.quaternion.toArray().map(x => x.toFixed(5))}|${canvas.width}x${canvas.height}|${state.mode}${state.room}|${shift}|${hi.visible}${hi.position.y}`; if (moving) RL.dirty = Math.max(RL.dirty, 2); if (key !== RL.last) { RL.last = key; RL.dirty = Math.max(RL.dirty, 2); }
   if ((room || RL.on) && RL.dirty <= 0 && !RL.bench) { Q.prev = 0; Q.t.length = 0; return; }   // 何も変わっていなければ描かない（電池と熱のため）
@@ -764,11 +769,12 @@ function realFrame(now) {
   Q.prev = now;
 }
 if (REAL) {
+  renderer.debug.checkShaderErrors = false;   // 確認のための読み取りで画面が止まるのを防ぐ
   loadTown(); if (!first) (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => window.__preload?.());   // 階を選ばれる前に、必要な部品だけ読んでおく
   document.body.classList.add('real'); $('#note').textContent = '開発中の見本｜架空の物件です。場所・方位・カーテンの透け方は仮の設定です。';
   document.querySelectorAll('#roomTime span').forEach((s, i) => s.textContent = ['朝', '夜'][i]);
   const pick = (id, opts, get, set) => { const el = $(id); for (const [k, label, color] of opts) { const b = document.createElement('button'); b.textContent = label; if (color != null) b.style.setProperty('--c', '#' + color.toString(16).padStart(6, '0')); b.onclick = () => { set(k); paint(); applyTime(state.t); }; b.dataset.k = k; el.appendChild(b); } const paint = () => [...el.children].forEach(b => { const on = b.dataset.k === String(get()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); paint(); };
-  import('./real/curtain.js?v=202612300908').then(({ TYPES, COLORS }) => {
+  import('./real/curtain.js?v=202612301006').then(({ TYPES, COLORS }) => {
     pick('#pType', Object.entries(TYPES).map(([k, v]) => [k, v.label]), () => RL.curtain.type, k => RL.curtain.type = k);
     pick('#pColor', Object.entries(COLORS).map(([k, v]) => [k, v[0], v[1]]), () => RL.curtain.color, k => RL.curtain.color = k);
   });
