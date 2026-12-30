@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300108';
+import { Curtain, TYPES, COLORS, fabric } from './curtain.js?v=202612300908';
 const BASE = new URL('.', import.meta.url).href;
 const LAYERS = { sky: 1.2, sun_day: .8, sun_dusk: .8, sun_dawn: .8, lamps: 4 }, KEYS = Object.keys(LAYERS), LMAX = 6;   // denoise.py と同じ明るさの上限
 // 素材の名前 → 画像・1枚の大きさ(m)・凹凸の強さ・ざらつき
@@ -17,13 +17,13 @@ const KIND = { veneer: ['veneer', 1.4, .7, .9], boucle: ['boucle', .36, .85, 1],
 const FLAT = { 'm|white': [.42, 0], 'm|dark': [.45, 0], 'm|pot': [.75, 0], 'm|leaf': [.5, 0], 'm|slab': [.7, 0], 'm|bronze': [.32, 1], 'm|bronzeD': [.42, 1] };
 const GLOW = { 'm|bulb': [0xffd9a8, 9], 'm|onyx': [0xffc084, 1.1], 'm|fire': [0xff7a30, 7] };
 
-let MODELS = {};   // 取り込んだ立体の素材の性質（1=金属と陰の画像あり 2=葉の切り抜き 4=両面）
+let AVG = {}, MODELS = {};   // 取り込んだ立体の素材の性質（1=金属と陰の画像あり 2=葉の切り抜き 4=両面）
 export function createReal({ renderer, scene, sky, tex, artMat }) {
   const ktx = new KTX2Loader().setTranscoderPath(BASE + '../vendor/addons/libs/basis/').setWorkerLimit(3).detectSupport(renderer);
-  const gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), img = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder), aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const texes = new Map();   // 画像は階をまたいで使い回し、使わなくなったら片づける
   const getTex = (n, srgb) => { let e = texes.get(n); if (!e) { e = { use: 0, p: ktx.loadAsync(`${BASE}tex/${n}.ktx2`).then(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; }) }; texes.set(n, e); } e.use++; return e.p; };
-  const freeTex = (n) => { const e = texes.get(n); if (e && --e.use <= 0) { texes.delete(n); e.p.then(t => t.dispose(), () => {}); } };
+  const freeTex = (n) => { const e = texes.get(n); if (e && --e.use <= 0) { texes.delete(n); e.p.then(t => { gone.add(t); t.dispose(); }, () => {}); } }, gone = new WeakSet();
 
   // ── 光を混ぜて1枚にする（時刻かカーテンが動いたときだけ） ──
   const mixCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mixU = Object.fromEntries(KEYS.flatMap(k => [[k, { value: null }], ['w_' + k, { value: new THREE.Color(0, 0, 0) }]]));
@@ -49,9 +49,13 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     };
     m.customProgramCacheKey = () => 'real' + (lit ? 1 : 0); return m;
   }
-  const flakes = (m, name, scale, nk, rk) => {   // 画像を貼る。uv は 32m 分を 0〜1 に縮めてあるので戻す
-    const names = [`${name}_c`, `${name}_n`, `${name}_r`], r = 32 / scale; m.userData.tex = names; m.normalScale.set(nk, nk); m.roughness = rk;
-    return Promise.all(names.map((n, i) => getTex(n, i === 0))).then(([c, n, q]) => { for (const t of [c, n, q]) t.matrixAutoUpdate = true; m.map = c; m.normalMap = n; m.roughnessMap = q; m.userData.rep = r; m.needsUpdate = true; });
+  // 画像が届くまでの代わり。平均の色の1点だけの画像（あとで差し替えても、描き方の部品を作り直さずに済む）
+  const dots = new Map(), dot = (n) => dots.get(n) || (() => { const a = AVG[n] || (n.endsWith('_n') ? [128, 128, 255] : [150, 150, 150]), t = new THREE.DataTexture(new Uint8Array([...a, 255]), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = n.endsWith('_c') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; dots.set(n, t); return t; })();
+  let ups = Promise.resolve(); const frame = () => new Promise(r => requestAnimationFrame(r)), sent = new WeakSet(), upload = (t) => sent.has(t) ? 0 : ups = ups.then(frame).then(() => { if (gone.has(t)) return; renderer.initTexture(t); sent.add(t); });   // 画像は1コマに1枚ずつ送る。順番待ちの間に片づけた画像は送らない（送ると残り続ける）
+  const flakes = (m, name, nk, rk, only) => {   // 画像を貼る準備。uv は 32m 分を 0〜1 に縮めてあるので、uvScale で戻す
+    const names = only ? [`${name}_n`] : [`${name}_c`, `${name}_n`, `${name}_r`]; m.normalScale.set(nk, nk); m.roughness = rk;
+    const put = (f) => { m.normalMap = f(`${name}_n`); if (!only) { m.map = f(`${name}_c`); m.roughnessMap = f(`${name}_r`); if (m.userData.arm) m.metalnessMap = m.aoMap = m.roughnessMap; } }; put(dot);
+    return { m, name, start: () => { m.userData.tex = names; return Promise.all(names.map(n => getTex(n, n.endsWith('_c')))).then(async l => { for (const t of l) { if (!live.has(m)) return; await upload(t); } if (!live.has(m)) return; put(n => l[names.indexOf(n)]); if (m.userData.cut) m.visible = true; }); } };
   };
   const uvScale = (geo, r) => { const a = geo.attributes.uv; if (!a) return; const b = new Float32Array(a.count * 2); for (let i = 0; i < a.count; i++) { b[i * 2] = (a.getX(i) - .5) * r; b[i * 2 + 1] = (a.getY(i) - .5) * r; } geo.setAttribute('uv', new THREE.BufferAttribute(b, 2)); };
   function material(name, lit) {
@@ -60,10 +64,10 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     else if (name === 'm|glass') m = new THREE.MeshPhysicalMaterial({ color: 0x9fb4b4, roughness: .02, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide, ...P });
     else if (name === 'm|water') m = new THREE.MeshPhysicalMaterial({ color: 0x9fcad0, roughness: .03, transparent: true, opacity: .5, ...P });
     else if (name === 'm|screen') m = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: .12, ...P });
-    else if (kind === 'mdl') { const fl = MODELS[hex] || 0; m = new THREE.MeshStandardMaterial({ ...P }); if (fl & 4) m.side = THREE.DoubleSide; if (fl & 2) { m.alphaTest = .42; m.alphaToCoverage = true; } wait = flakes(m, 'mdl_' + hex, 1, 1, 1).then(() => { if (fl & 1) { m.metalnessMap = m.aoMap = m.roughnessMap; m.metalness = 1; } m.needsUpdate = true; }); }
+    else if (kind === 'mdl') { const fl = MODELS[hex] || 0; m = new THREE.MeshStandardMaterial({ ...P }); if (fl & 4) m.side = THREE.DoubleSide; if (fl & 2) { m.alphaTest = .42; m.alphaToCoverage = true; m.userData.cut = true; m.visible = false; } if (fl & 1) { m.userData.arm = true; m.metalness = 1; } wait = flakes(m, 'mdl_' + hex, 1, 1); }
     else if (kind === 'art') { m = new THREE.MeshStandardMaterial({ map: artMat(+hex).map, roughness: .85, ...P }); }
-    else if (LIB[name]) { const [t, sc, nk = 1, rk = 1, tint] = LIB[name], base = { 'm|linen': 0xcdbfa9, 'm|cream': 0xe6dccb, 'm|green': 0x2f5a47, 'm|rug': 0xbfb09a, 'm|ceil': 0xf6f2ea }[name]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set(tint === 'c' ? base : tint ?? 0xffffff); if (tint === 'c' || /^carpet/.test(name)) m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; if (name === 'm|ceil') { m.color.set(base); wait = wait.then(() => { m.map = m.roughnessMap = null; m.needsUpdate = true; }); } }   // 天井は白い塗装。色とつやの模様は雲のようなムラに見えるので使わない
-    else if (KIND[kind]) { const [t, sc, nk, rk] = KIND[kind]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set('#' + hex); if (kind === 'veneer') { const l = m.color.r * .21 + m.color.g * .72 + m.color.b * .07; m.color.lerp(new THREE.Color(l, l * .97, l * .9), .38); } m.color.multiplyScalar(1 / .6); wait = flakes(m, t, sc, nk, rk); rep = 32 / sc; }
+    else if (LIB[name]) { const [t, sc, nk = 1, rk = 1, tint] = LIB[name], base = { 'm|linen': 0xcdbfa9, 'm|cream': 0xe6dccb, 'm|green': 0x2f5a47, 'm|rug': 0xbfb09a, 'm|ceil': 0xf6f2ea }[name]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set(tint === 'c' ? base : tint ?? 0xffffff); if (tint === 'c' || /^carpet/.test(name)) m.color.multiplyScalar(1 / .6); wait = flakes(m, t, nk, rk, name === 'm|ceil'); rep = 32 / sc; if (name === 'm|ceil') m.color.set(base); }   // 天井は白い塗装。色とつやの模様は雲のようなムラに見えるので使わない
+    else if (KIND[kind]) { const [t, sc, nk, rk] = KIND[kind]; m = new THREE.MeshStandardMaterial({ ...P }); m.color.set('#' + hex); if (kind === 'veneer') { const l = m.color.r * .21 + m.color.g * .72 + m.color.b * .07; m.color.lerp(new THREE.Color(l, l * .97, l * .9), .38); } m.color.multiplyScalar(1 / .6); wait = flakes(m, t, nk, rk); rep = 32 / sc; }
     else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .3, metalness: 1, ...P });
     else if (kind === 'lacquer') m = new THREE.MeshStandardMaterial({ color: '#' + hex, roughness: .38, ...P });
     else if (FLAT[name]) { const c = { 'm|white': 0xf2eee8, 'm|dark': 0x24201d, 'm|pot': 0x8a8178, 'm|leaf': 0x4c7a3c, 'm|slab': 0xd9cfc0, 'm|bronze': 0x8c5b36, 'm|bronzeD': 0x5a3a26 }[name]; m = new THREE.MeshStandardMaterial({ color: c, roughness: FLAT[name][0], metalness: FLAT[name][1], ...P }); }
@@ -73,9 +77,9 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
 
   // ── 階を読む ──
   async function load(f) {
-    const made = [], own = [], lms = {}; if (!Object.keys(MODELS).length) MODELS = await fetch(BASE + 'models.json').then(r => r.json());
-    const [g, meta] = await Promise.all([gltf.loadAsync(`${BASE}f${f}/room.glb`), fetch(`${BASE}f${f}/room.json`).then(r => r.json()), ...KEYS.map(k => img.loadAsync(`${BASE}f${f}/${k}.webp`).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lms[k] = t; }))]);
-    const vis = await fetch(`${BASE}f${f}/vis.bin`).then(r => r.ok ? r.arrayBuffer() : null, () => null);
+    const made = [], own = [], lms = {}, P = window.__pre || {}, grab = (n) => { const k = `f${f}/${n}`, q = P[k]; delete P[k]; const again = () => fetch(BASE + k); return (q ? q.catch(again) : again()).then(r => { if (!r.ok) throw Error(`${k} ${r.status}`); return r; }); };
+    const info = Object.keys(MODELS).length ? null : Promise.all(['models.json', 'tex/avg.json'].map(n => fetch(BASE + n).then(r => r.json()))).then(([m, a]) => { MODELS = m; AVG = a; });
+    const [g, meta, vis] = await Promise.all([grab('room.glb').then(r => r.arrayBuffer()).then(b => gltf.parseAsync(b, '')), grab('room.json').then(r => r.json()), grab('vis.bin').then(r => r.arrayBuffer()).catch(() => null), info, ...KEYS.map(k => grab(k + '.webp').then(r => r.blob()).then(b => createImageBitmap(b, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; lms[k] = t; }))]);
     const rt = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
     const group = new THREE.Group(), ceil = new THREE.Group(), waits = []; group.add(ceil); const meshes = [], parts = [];
     g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -89,19 +93,23 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
     cm.map = cloth('sheer');
     const mesh = new THREE.Mesh(cur.geo, cm); mesh.receiveShadow = false; mesh.renderOrder = 2; mesh.frustumCulled = false; group.add(mesh); made.push(cm); own.push(cur.geo);
     const rail = new THREE.Group(); { const rm = new THREE.MeshBasicMaterial({ color: 0xe9e4dc }); rail.userData.m = rm; made.push(rm); for (const [s, a, b] of spans) { const h = s === 'S' || s === 'N', q = new THREE.BoxGeometry(h ? b - a : .05, .035, h ? .05 : b - a), r = new THREE.Mesh(q, rm); own.push(q); const c = (a + b) / 2, d = .17; r.position.set(h ? c : s === 'W' ? 10 - d : -10 + d, 2.8, h ? (s === 'S' ? 7 - d : -7 + d) : c); rail.add(r); } } group.add(rail);
-    await Promise.all(waits);
     const it = { f, group, ceil, lamps: [], rooms: meta.rooms, segs: meta.segs, lms, rt, made, cur, curMat: cm, curMesh: mesh, rail, real: true };
     // 部屋ごとに「立ち位置から見える所」だけを描く（tools/vis.cjs で調べた一覧。32三角形ごとに1ビット）
     const full = parts.map(m => m.geometry), clus = full.map(g => Math.ceil(g.index.count / 96)), total = clus.reduce((a, b) => a + b, 0), stride = Math.ceil(total / 8), cut = new Map(), v = new THREE.Vector3(); it.parts = parts;
-    const cutFor = (room) => {
+    const cutFor = function* (room) {
       const bits = new Uint8Array(vis, room * stride, stride), out = []; let c0 = 0;
-      parts.forEach((m, k) => {
-        const g = full[k], src = g.index.array, keep = []; for (let c = 0; c < clus[k]; c++) { const b = c0 + c; if (bits[b >> 3] >> (b & 7) & 1) keep.push(c); } c0 += clus[k]; if (!keep.length) return out.push(null);
+      for (let k = 0; k < parts.length; k++) { yield;
+        const g = full[k], src = g.index.array, keep = []; for (let c = 0; c < clus[k]; c++) { const b = c0 + c; if (bits[b >> 3] >> (b & 7) & 1) keep.push(c); } c0 += clus[k]; if (!keep.length) { out.push(null); continue; }
         const idx = new src.constructor(keep.reduce((a, c) => a + Math.min(96, src.length - c * 96), 0)), box = new THREE.Box3(), p = g.attributes.position; let o = 0; for (const c of keep) { const s = src.subarray(c * 96, c * 96 + 96); idx.set(s, o); o += s.length; }
-        for (let i = 0; i < idx.length; i++) box.expandByPoint(v.fromBufferAttribute(p, idx[i])); const n = new THREE.BufferGeometry(); for (const a in g.attributes) n.setAttribute(a, g.attributes[a]); n.setIndex(new THREE.BufferAttribute(idx, 1)); n.boundingBox = box; n.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); out.push(n);
-      }); return out;
+        { const D = p.isInterleavedBufferAttribute ? p.data.array : p.array, st = p.isInterleavedBufferAttribute ? p.data.stride : 3, of = p.offset || 0, a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9], u = (x) => p.normalized ? THREE.MathUtils.denormalize(x, D) : x; for (let i = 0; i < idx.length; i++) for (let q = idx[i] * st + of, k = 0; k < 3; k++) { const x = D[q + k]; if (x < a[k]) a[k] = x; if (x > b[k]) b[k] = x; } box.min.set(...a.map(u)); box.max.set(...b.map(u)); }
+        const n = new THREE.BufferGeometry(); for (const a in g.attributes) n.setAttribute(a, g.attributes[a]); n.setIndex(new THREE.BufferAttribute(idx, 1)); n.boundingBox = box; n.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); out.push(n);
+      } return out;
     };
-    it.show = (room) => { const l = room == null || !vis || vis.byteLength < (room + 1) * stride ? null : cut.get(room) || cut.set(room, cutFor(room)).get(room); parts.forEach((m, k) => { m.geometry = l ? l[k] || full[k] : full[k]; m.visible = !l || !!l[k]; }); };
+    const has = (room) => vis && vis.byteLength >= (room + 1) * stride, runCut = (room) => { const g = cutFor(room); let q; while (!(q = g.next()).done); cut.set(room, q.value); return q.value; };
+    it.precut = async (next, ok) => { let t = performance.now(); for (let i = 0; i < it.rooms.length; i++) { if (!has(i) || cut.has(i)) continue; const g = cutFor(i); let q; while (!(q = g.next()).done) if (performance.now() - t > 10) { await next(); if (!ok()) return; t = performance.now(); } cut.set(i, q.value); } };   // 全部屋ぶんを、階を出す前に少しずつ切り出しておく
+    it.show = (room) => { const l = room == null || !has(room) ? null : cut.get(room) || runCut(room); parts.forEach((m, k) => { m.geometry = l ? l[k] || full[k] : full[k]; m.visible = !l || !!l[k]; }); };
+    // 模様の画像を読む。広い面に使うものを先に、小物はそのあと。前の階と同じ画像は、すぐ使える
+    it.stream = async (ok, swapped) => { const seen = (w) => texes.has(w.name + '_n'), big = (w) => !w.name.startsWith('mdl_'), go = (l) => ok() && Promise.all(l.map(w => w.start().then(() => ok() && swapped(), () => {}))); await go(waits.filter(w => big(w) || seen(w))); await go(waits.filter(w => !w.m.userData.tex)); };
     // 先に1回ずつ用意しておく（見回した瞬間に止まらないように）
     ceil.visible = false; it.dispose = () => { cut.forEach(l => l.forEach(g => g?.dispose())); for (const m of made) { live.delete(m); (m.userData.tex || []).forEach(freeTex); m.dispose(); } own.forEach(x => x.dispose()); Object.values(lms).forEach(t => { t.image.close?.(); t.dispose(); }); rt.dispose(); if (shared.lm.value === rt.texture) shared.lm.value = null; };
     return it;
@@ -137,21 +145,22 @@ export function createReal({ renderer, scene, sky, tex, artMat }) {
   async function prepare(it, cam, ok) {
     const next = () => new Promise(r => requestAnimationFrame(r)), late = (p) => Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
     const both = () => { const l = [it.group, scene].map(o => renderer.compileAsync(o, cam, scene)); const ex = renderer.toneMapping, old = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(crt, 0); l.push(...[it.group, scene].map(o => renderer.compileAsync(o, cam, scene))); renderer.setRenderTarget(old); renderer.toneMapping = ex; return Promise.all(l); };
-    await late(both()); const T = new Set(); for (const m of it.made) for (const q of ['map', 'normalMap', 'roughnessMap']) if (m[q]) T.add(m[q]); for (const q of KEYS) T.add(it.lms[q]);
-    let i = 0; for (const t of T) { if (!ok()) return; renderer.initTexture(t); if (++i % 4 === 0) await next(); }
+    await late(both()); const T = new Set(); for (const m of it.made) if (m.map && !m.map.isDataTexture) T.add(m.map); for (const q of KEYS) T.add(it.lms[q]);
+    let i = 0; for (const t of T) { if (!ok()) return; renderer.initTexture(t); if (++i % 2 === 0) await next(); }
+    await it.precut(next, ok);
   }
   function begin(pos) { cc.position.copy(pos); cc.updateMatrixWorld(); if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); } cc.updateMatrixWorld(true); }
   function face(i) { const ex = renderer.toneMapping, old = renderer.getRenderTarget(); renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(crt, i); renderer.render(scene, cc.children[i]); renderer.setRenderTarget(old); renderer.toneMapping = ex; }
   function dim(k) { for (const m of live) if (m.envMapIntensity > 0) m.envMapIntensity = k; }   // 映り込みの明るさだけを、先に合わせる
-  const FACES = [0, 1, 4, 5, 3], SX = 64 * 64 * 4, pxs = FACES.map(() => new Uint16Array(SX));
+  const FACES = [0, 1, 4, 5, 3], SX = 64 * 64 * 4;
   const logSum = (px, o) => { for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { o.s += Math.log(Math.min(l, 4) + .004); o.n++; } } };
-  async function measure() { const o = { s: 0, n: 0 }; try { await Promise.all(FACES.map((f, k) => renderer.readRenderTargetPixelsAsync(crt, 96, 96, 64, 64, pxs[k], f))); } catch { return null; } pxs.forEach(p => logSum(p, o)); return o.n ? Math.exp(o.s / o.n) : null; }
+  async function measure() { const o = { s: 0, n: 0 }, pxs = FACES.map(() => new Uint16Array(SX)); try { await Promise.all(FACES.map((f, k) => renderer.readRenderTargetPixelsAsync(crt, 96, 96, 64, 64, pxs[k], f))); } catch { return null; } pxs.forEach(p => logSum(p, o)); return o.n ? Math.exp(o.s / o.n) : null; }
   function finish(pos, box, later) {
     cap = pm.fromCubemap(crt.texture, cap); env = cap.texture; dim(1);
     for (const m of live) { m.envMap = env; } shared.boxOn.value = box ? 1 : 0; if (box) { shared.boxA.value.copy(box.min); shared.boxB.value.copy(box.max); shared.eye.value.copy(pos); }
-    if (later) return measure();
+    if (later === 'only') return; if (later) return measure();
     let s = 0, n = 0; for (const i of [0, 1, 4, 5, 3]) { try { renderer.readRenderTargetPixels(crt, 96, 96, 64, 64, px, i); } catch { return null; } for (let j = 0; j < px.length; j += 28) { const l = .21 * THREE.DataUtils.fromHalfFloat(px[j]) + .72 * THREE.DataUtils.fromHalfFloat(px[j + 1]) + .07 * THREE.DataUtils.fromHalfFloat(px[j + 2]); if (Number.isFinite(l)) { s += Math.log(Math.min(l, 4) + .004); n++; } } }
     return n ? Math.exp(s / n) : null;
   }
-  return { load, light, capture, begin, face, finish, dim, prepare, cloth: (k) => renderer.initTexture(cloth(k)) };
+  return { load, light, capture, begin, face, finish, measure, dim, prepare, cloth: (k) => renderer.initTexture(cloth(k)) };
 }

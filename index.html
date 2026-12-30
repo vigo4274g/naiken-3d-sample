@@ -281,6 +281,19 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/OrbitControls.js","three/addons/":"./vendor/addons/"}}
 </script>
-<script type="module" src="./main.js?v=202612300108"></script>
+<script>
+// ※必ず上の importmap より後に置く。先に走ると three を見つけられず、ページが開かなくなる
+// 部品を順番待ちせず一度に読み始める。階のデータも、プログラムが届くのを待たずに取りに行く
+(() => {
+  const v = '?v=202612300908', q = new URLSearchParams(location.search), real = q.get('real') === '1', f = +q.get('f');
+  const pre = (u) => { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = u; document.head.appendChild(l); return l; };
+  window.__grab = (f) => { const P = window.__pre ||= {}, k = `f${f}/`; for (const n in P) if (!n.startsWith(k)) delete P[n]; for (const n of ['room.glb', 'room.json', 'vis.bin', 'sky.webp', 'sun_day.webp', 'sun_dusk.webp', 'sun_dawn.webp', 'lamps.webp']) if (!P[k + n]) (P[k + n] = fetch(`./real/${k}${n}`)).catch(() => {}); };
+  window.__preload = () => ['real/real.js' + v, 'vendor/addons/loaders/GLTFLoader.js', 'vendor/addons/utils/BufferGeometryUtils.js', 'vendor/addons/libs/meshopt_decoder.module.js'].forEach(n => pre('./' + n));
+    ['main.js' + v, 'vendor/three.module.js', 'vendor/OrbitControls.js', 'rooms.js' + v, 'real/sun.js' + v].forEach(n => pre('./' + n)); const three = document.querySelector('link[href$="three.module.js"]');
+    if (!real) return; ['real/town.js' + v, 'real/curtain.js' + v, 'vendor/addons/loaders/KTX2Loader.js', 'vendor/addons/utils/WorkerPool.js', 'vendor/addons/libs/ktx-parse.module.js', 'vendor/addons/libs/zstddec.module.js', 'vendor/addons/math/ColorSpaces.js'].forEach(n => pre('./' + n));
+    if (f >= 2 && f <= 14) { window.__preload(); three.onload = three.onerror = () => window.__grab(f); }   // 階のデータは大きいので、建物を出す部品が届いてから（遅い回線で建物が遅れないように）
+})();
+</script>
+<script type="module" src="./main.js?v=202612300908"></script>
 </body>
 </html>

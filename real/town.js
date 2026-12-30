@@ -1,7 +1,7 @@
 // 窓の外：遠くの街と空。1回の描画命令で約1,900棟を出す。
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-export function createTown({ rng, sky, land, base, renderer }) {
+export function createTown({ after, rng, sky, land, base, renderer, dirty }) {
   const r = rng(2024), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), L = [];
   for (let gx = -13; gx <= 13; gx++) for (let gz = -13; gz <= 13; gz++) {   // 街区ごとに建てる
     const cx = gx * 44, cz = gz * 44, d = Math.hypot(cx, cz); if (d < 95 || d > 600) continue; const core = Math.exp(-(((cx - 210) / 150) ** 2) - ((cz - 230) / 160) ** 2) + .8 * Math.exp(-(((cx + 330) / 120) ** 2) - ((cz + 120) / 150) ** 2), n = d > 420 ? 2 : 3;
@@ -33,7 +33,7 @@ export function createTown({ rng, sky, land, base, renderer }) {
       vec2 e = abs(fract(vG / 44.) - .5) * 44.; float d = min(22. - e.x, 22. - e.y), fw = max(fwidth(vG.x), fwidth(vG.y)), road = 1. - smoothstep(2.9 - fw, 2.9 + fw, d), line = (1. - smoothstep(.09, .09 + fw, d)) * step(.5, fract((e.x < e.y ? vG.x : vG.y) / 6.)) * clamp(1. - fw * 2., 0., 1.), walk = 1. - smoothstep(4.4, 4.4 + fw, d), k = h3(floor(vG / 7.));
       diffuseColor.rgb = mix(mix(k < .22 ? vec3(.09, .14, .06) : vec3(.2, .2, .19) * (.8 + k * .5), vec3(.32, .31, .29), walk), mix(vec3(.075), vec3(.6), line), road);`);
   };
-  { const kt = new KTX2Loader().setTranscoderPath(base + '../vendor/addons/libs/basis/').setWorkerLimit(1).detectSupport(renderer); Promise.all(['006', '018A', '020A'].map(n => kt.loadAsync(`${base}tex/town_${n}.ktx2`))).then(l => { l.forEach((t, i) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; u['uF' + i].value = t; }); u.uOn.value = 1; kt.dispose(); }); }
+  Promise.resolve(after).then(() => { const kt = new KTX2Loader().setTranscoderPath(base + '../vendor/addons/libs/basis/').setWorkerLimit(1).detectSupport(renderer); Promise.all(['006', '018A', '020A'].map(n => kt.loadAsync(`${base}tex/town_${n}.ktx2`))).then(l => { l.forEach((t, i) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; u['uF' + i].value = t; }); u.uOn.value = 1; dirty?.(); kt.dispose(); }); });
   flat(new THREE.CircleGeometry(640, 48), gm, -.03); flat(new THREE.CircleGeometry(62, 48), park, -.015); g.add(mesh);
   for (const o of land.children) if (o.geometry?.type === 'CircleGeometry' || (o.isInstancedMesh && o.material === land.userData.cityMat)) o.visible = false;
   land.add(g);
