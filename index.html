@@ -286,15 +286,17 @@ body.real #room,body.real #roomHud{display:block;visibility:hidden}body.real #ro
 // ※必ず上の importmap より後に置く。先に走ると three を見つけられず、ページが開かなくなる
 // 部品を順番待ちせず一度に読み始める。階のデータも、プログラムが届くのを待たずに取りに行く
 (() => {
-  const v = '?v=202612301006', q = new URLSearchParams(location.search), real = q.get('real') === '1', f = +q.get('f');
+  const v = '?v=202612301118', q = new URLSearchParams(location.search), real = q.get('real') === '1', f = +q.get('f');
   const pre = (u) => { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = u; document.head.appendChild(l); return l; };
-  window.__grab = (f) => { const P = window.__pre ||= {}, k = `f${f}/`; for (const n in P) if (!n.startsWith(k)) delete P[n]; for (const n of ['room.json', 'a.glb', 'vis.bin', 'sky.webp', 'sun_day.webp', 'sun_dusk.webp', 'lamps_s.webp']) if (!P[k + n]) (P[k + n] = fetch(`./real/${k}${n}`)).catch(() => {}); };
+  // 階のデータを先に取り寄せる。別の階を選んだら、前の階の残りの通信はやめる（回線を取り合わない）。low＝となりの階を裏で読んでおくとき
+  window.__drop = (f) => { const P = window.__pre ||= {}, A = window.__preA ||= {}; for (const g in A) if (+g !== f) { A[g].abort(); delete A[g]; } for (const n in P) if (!n.startsWith(`f${f}/`)) delete P[n]; };
+  window.__grab = (f, low, suns = ['sun_day', 'sun_dusk']) => { if (!low) window.__drop(f); const P = window.__pre ||= {}, A = window.__preA ||= {}, k = `f${f}/`, signal = (A[f] ||= new AbortController()).signal; return Promise.all(['room.json', 'a.glb', 'vis.bin', 'sky.webp', ...suns.map(n => n + '.webp'), 'lamps_s.webp'].map(n => { const q = P[k + n] ||= fetch(`./real/${k}${n}`, { signal, priority: low ? 'low' : 'auto' }).then(r => low && r.ok ? r.blob().then(b => new Response(b)) : r); return q.catch(() => {}); })); };
   window.__preload = () => ['real/real.js' + v, 'vendor/addons/loaders/GLTFLoader.js', 'vendor/addons/utils/BufferGeometryUtils.js', 'vendor/addons/libs/meshopt_decoder.module.js'].forEach(n => pre('./' + n));
     ['main.js' + v, 'vendor/three.module.js', 'vendor/OrbitControls.js', 'rooms.js' + v, 'real/sun.js' + v].forEach(n => pre('./' + n)); const three = document.querySelector('link[href$="three.module.js"]');
     if (!real) return; ['real/town.js' + v, 'real/curtain.js' + v, 'vendor/addons/loaders/KTX2Loader.js', 'vendor/addons/utils/WorkerPool.js', 'vendor/addons/libs/ktx-parse.module.js', 'vendor/addons/libs/zstddec.module.js', 'vendor/addons/math/ColorSpaces.js'].forEach(n => pre('./' + n));
     if (f >= 2 && f <= 14) { window.__preload(); three.onload = three.onerror = () => window.__grab(f); }   // 階のデータは大きいので、建物を出す部品が届いてから（遅い回線で建物が遅れないように）
 })();
 </script>
-<script type="module" src="./main.js?v=202612301006"></script>
+<script type="module" src="./main.js?v=202612301118"></script>
 </body>
 </html>
